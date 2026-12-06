@@ -69,6 +69,24 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 <div class="row"><button type="button" id="aiAuto" class="p">⚡ Desain otomatis (tanpa kunci)</button><button type="button" id="aiRun">✨ Desain dengan AI</button><button>Batal</button></div>
 </form></dialog>
 
+<dialog id="dSend"><form method="dialog" onsubmit="return false">
+<h3>Kirim email ke penerima</h3>
+<p class="note">Yang diterima penerima adalah email HTML dengan desain persis seperti pratinjau (bukan teks polos).</p>
+<label for="sTo">Penerima (pisahkan dengan koma, titik koma, atau baris baru; maks. 20)</label>
+<textarea id="sTo" style="min-height:70px" placeholder="nama@perusahaan.com, rekan@perusahaan.com" autocomplete="off"></textarea>
+<label for="sSub">Subjek</label><input id="sSub" type="text">
+<label for="sRe">Balas ke / reply-to (opsional, email Anda)</label><input id="sRe" type="text" placeholder="anda@perusahaan.com">
+<div id="sChk" style="margin-top:8px"></div>
+<div id="sLog" class="note" role="status" aria-live="polite" style="margin-top:8px"></div>
+<details style="margin-top:8px"><summary class="note" style="cursor:pointer">Cara menyiapkan EmailJS (sekali saja)</summary>
+<ol class="note" style="padding-left:18px;margin:6px 0">
+<li>Di emailjs.com: tambah <b>Email Service</b> (mis. Gmail) &rarr; catat <b>Service ID</b>.</li>
+<li>Buat <b>Email Template</b>: kolom <b>To Email</b> isi <code>{{to_email}}</code>, <b>Subject</b> isi <code>{{subject}}</code>, <b>Reply To</b> isi <code>{{reply_to}}</code>.</li>
+<li>Isi pesan (Content): buka <b>Edit Content &rarr; Code Editor</b>, hapus semua, lalu tulis hanya <code>{{{html_body}}}</code> (tiga kurung kurawal). Dua kurung akan menampilkan kode mentah.</li>
+<li>Ambil <b>Template ID</b> dan <b>Public Key</b> (Account &rarr; General), isi di &#9881; Pengaturan.</li>
+<li>Kirim dulu ke alamat sendiri untuk memastikan tampilannya.</li></ol></details>
+<div class="row" style="margin-top:12px"><button type="button" id="sCfg">&#9881; Pengaturan EmailJS</button><button type="button" id="sGo" class="p">Kirim sekarang</button><button>Tutup</button></div>
+</form></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4.4.1/dist/email.min.js"></script>
 <script>
 'use strict';
@@ -538,6 +556,49 @@ polishNow=async function(){const b=$('qAi');if(!hasKey()){alert('Poles dengan AI
  try{const src=strs(S.doc).join('\n'),cur=JSON.stringify(S.doc,(k,v)=>k==='id'?undefined:v),r=await gen('Dokumen saat ini:\n'+cur+'\n\nPoles agar profesional sesuai aturan.',src,SYSP2),ex=applyDoc(finish(r.o,r.g,{}));ex.how='AI (poles profesional + pemeriksaan fakta)';showReport(ex)}
  catch(e){alert('Gagal: '+(e instanceof SyntaxError?'jawaban AI bukan JSON valid, coba lagi.':e.message))}
  b.disabled=false;b.textContent='✨ Poles dengan AI'};
+})();
+</script>
+<script>
+/* ===== KIRIM LANGSUNG: dialog penerima, validasi, pengiriman berurutan, laporan per penerima ===== */
+(()=>{
+const MAIL=/^[^\s@<>,;"']+@[^\s@<>,;"']+\.[A-Za-z]{2,}$/;
+const parseTo=s=>{const ok=[],bad=[],seen=new Set();String(s).split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean).forEach(x=>{const m=/<([^>]+)>/.exec(x),e=(m?m[1]:x).trim(),k=e.toLowerCase();if(seen.has(k))return;seen.add(k);MAIL.test(e)?ok.push(e):bad.push(x)});return{ok,bad}};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const cfg=()=>({sv:LS.get('ejs:service'),tp:LS.get('ejs:template'),pk:LS.get('ejs:public')});
+const say=(t,cls)=>{$('sLog').replaceChildren(el('div',{text:t,...(cls?{class:cls}:{})}))};
+function check(){const c=cfg(),b=$('sChk');b.replaceChildren();const a=analyze(S.doc).items.filter(x=>x.lv==='bad'||x.lv==='warn').slice(0,5);
+ if(!c.sv||!c.tp||!c.pk)b.append(el('div',{class:'warn',text:'EmailJS belum diisi (Service ID, Template ID, Public Key). Klik “Pengaturan EmailJS”.'}));
+ a.forEach(x=>b.append(el('div',{class:'warn',text:(x.lv==='bad'?'⛔ ':'⚠️ ')+x.t})))}
+function openSend(){$('sSub').value=S.doc.subject||S.doc.headline||'';$('sRe').value=LS.get('send:re');$('sLog').replaceChildren();check();$('dSend').showModal();$('sTo').focus()}
+const hint=m=>/recipients? address is empty/i.test(m)?m+' → Di template EmailJS, isi kolom “To Email” dengan {{to_email}}.':/public key/i.test(m)?m+' → Periksa Public Key di Pengaturan.':/template/i.test(m)&&/not found|invalid/i.test(m)?m+' → Periksa Template ID/Service ID.':m;
+async function sendAll(){const c=cfg(),go=$('sGo');
+ if(!c.sv||!c.tp||!c.pk){say('Isi Service ID, Template ID, dan Public Key di Pengaturan EmailJS dulu.','warn');return}
+ if(typeof emailjs==='undefined'){say('SDK EmailJS belum termuat (cek internet atau pemblokir iklan lalu muat ulang halaman).','warn');return}
+ const{ok,bad}=parseTo($('sTo').value);
+ if(!ok.length){say('Isi minimal satu alamat email penerima.','warn');return}
+ if(bad.length){say('Alamat tidak valid: '+bad.join(', '),'warn');return}
+ if(ok.length>20){say('Maksimal 20 penerima sekali kirim (batas kuota EmailJS).','warn');return}
+ const sub=$('sSub').value.trim();if(!sub){say('Subjek wajib diisi.','warn');return}
+ const re=$('sRe').value.trim();if(re&&!MAIL.test(re)){say('Alamat “Balas ke” tidak valid.','warn');return}
+ LS.set('send:re',re);S.doc.subject=sub;changed(true);
+ let html;try{html=clean()}catch(e){say('Gagal membuat HTML: '+e.message,'warn');return}
+ const kb=new Blob([html]).size/1024;if(kb>48){say(`Ukuran email ${kb.toFixed(0)} KB melebihi batas ~50 KB EmailJS. Pendekkan isi atau kurangi gaya khusus.`,'warn');return}
+ const bads=analyze(S.doc).items.filter(x=>x.lv==='bad');
+ if(bads.length&&!confirm('Ada masalah serius:\n- '+bads.map(x=>x.t).join('\n- ')+'\n\nTetap kirim?'))return;
+ if(!confirm(`Kirim email “${sub}” ke ${ok.length} penerima?\n\n${ok.join('\n')}`))return;
+ go.disabled=true;const log=$('sLog');log.replaceChildren();let n=0;
+ try{emailjs.init({publicKey:c.pk});
+  for(let i=0;i<ok.length;i++){const to=ok[i],row=el('div',{text:`⏳ ${to}: mengirim…`});log.append(row);
+   try{await emailjs.send(c.sv,c.tp,{to_email:to,email:to,subject:sub,html_body:html,reply_to:re||to});row.textContent=`✅ ${to}: terkirim`;n++}
+   catch(e){row.textContent=`⛔ ${to}: gagal. ${hint(String(e&&(e.text||e.message)||e))}`}
+   if(i<ok.length-1)await sleep(1200)}
+  log.append(el('div',{style:'margin-top:6px;font-weight:600',text:`Selesai: ${n} dari ${ok.length} terkirim.`}))}
+ finally{go.disabled=false}}
+$('send').onclick=openSend;$('send').textContent='Kirim email';
+$('sGo').onclick=sendAll;
+$('sCfg').onclick=()=>{const t=$('sTo').value,u=$('sSub').value;$('dSend').close();S.afterCfg=()=>{S.afterCfg=null;openSend();$('sTo').value=t;$('sSub').value=u};drawSettings();$('dSet').showModal()};
+$('dSet').addEventListener('close',()=>{if(S.afterCfg)S.afterCfg()});
+window.__parseTo=parseTo;
 })();
 </script>
 </body>
