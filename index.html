@@ -601,5 +601,16 @@ $('dSet').addEventListener('close',()=>{if(S.afterCfg)S.afterCfg()});
 window.__parseTo=parseTo;
 })();
 </script>
+ <script>
+(function () {
+  var inField = function (t) { return t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName); };
+  document.addEventListener('contextmenu', function (e) { if (!inField(e.target)) e.preventDefault(); });
+  document.addEventListener('keydown', function (e) {
+    var k = (e.key || '').toLowerCase(), c = e.ctrlKey || e.metaKey;
+    if (e.key === 'F12' || (c && k === 'u') || (c && e.shiftKey && ['i', 'j', 'c'].indexOf(k) > -1)) e.preventDefault();
+  });
+})();
+</script>
+
 </body>
 </html>
