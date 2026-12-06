@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src * data: blob:; frame-src 'self' about:; connect-src https://api.openai.com https://generativelanguage.googleapis.com https://api.emailjs.com https://api.deepseek.com https://api.x.ai;">
+<title>Editor Email — Desain Email Otomatis</title>
+<style>
+:root{--bg:#f4f6f9;--pn:#fff;--bd:#d9dee6;--tx:#17202e;--mu:#586577;--ac:#1e4e8c;--on:#fff}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font:14px/1.45 system-ui,Arial,sans-serif;color:var(--tx);background:var(--bg);display:flex;flex-direction:column}
+button,select,input,textarea{font:inherit;color:inherit}
+button{border:1px solid var(--bd);background:var(--pn);border-radius:6px;padding:6px 10px;cursor:pointer}
+button:hover{background:#eef2f7}button.p{background:var(--ac);color:var(--on);border-color:var(--ac)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,li:focus-visible{outline:3px solid #4c8dff;outline-offset:1px}
+header{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;background:var(--pn);border-bottom:1px solid var(--bd)}
+header b{margin-right:8px}header select{width:auto}header .sp{flex:1}
+main{flex:1;min-height:0;display:grid;grid-template-columns:260px 1fr 320px}
+aside,section{overflow:auto;background:var(--pn);padding:12px}
+aside.l{border-right:1px solid var(--bd)}aside.r{border-left:1px solid var(--bd)}
+section{background:var(--bg);display:flex;flex-direction:column;align-items:center;gap:8px}
+iframe{border:1px solid var(--bd);background:#fff;flex:1;min-height:400px;width:100%;max-width:640px;transition:max-width .2s}
+iframe.m{max-width:375px}
+ul{list-style:none;margin:0 0 10px;padding:0}
+li.blk{display:flex;gap:4px;align-items:center;border:1px solid var(--bd);border-radius:6px;padding:5px 6px;margin-bottom:5px;background:#fff;cursor:grab}
+li.blk.on{border-color:var(--ac);box-shadow:0 0 0 2px var(--ac)}
+li.blk span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}li.blk small{color:var(--mu)}
+li.blk button{padding:1px 6px}
+label{display:block;margin:10px 0 3px;font-weight:600;font-size:12px;color:var(--mu)}
+input[type=text],input[type=password],input[type=number],select,textarea{width:100%;padding:6px 8px;border:1px solid var(--bd);border-radius:6px;background:#fff}
+textarea{min-height:90px;resize:vertical}
+dialog{border:1px solid var(--bd);border-radius:10px;max-width:640px;width:92%;padding:16px}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+.note{font-size:12px;color:var(--mu)}.warn{background:#fff6e5;border:1px solid #d99a00;color:#6b4500;border-radius:6px;padding:6px 8px;margin:6px 0;font-size:12px}
+.row{display:flex;gap:6px;align-items:center}.row>*{flex:1}
+@media(max-width:900px){main{grid-template-columns:1fr}aside{max-height:40vh}}
+</style>
+</head>
+<body>
+<header>
+<b>Editor Email</b>
+<button id="undo" title="Ctrl/Cmd+Z">↶ Undo</button><button id="redo" title="Ctrl/Cmd+Shift+Z">↷ Redo</button>
+<select id="palet" aria-label="Palet"></select><select id="layout" aria-label="Layout"></select>
+<button id="vw">Desktop / Mobile</button>
+<span class="sp"></span>
+<button id="qBtn">📋 Periksa kualitas</button><button id="aiBtn">✨ Naskah → blok</button><button id="setBtn">⚙ Pengaturan</button>
+<button id="copy">Salin HTML</button><button id="gmail">Buka di Gmail</button><button id="dl">Unduh .html</button><button id="send" class="p">Kirim</button>
+</header>
+<div id="cmd" style="display:flex;gap:6px;padding:6px 12px;background:#eef2f7;border-bottom:1px solid var(--bd)"><input id="cmdIn" type="text" aria-label="Perintah AI" placeholder="✨ Perintah AI untuk mengedit desain, mis. “ubah ke palet hijau”, “perbesar judul jadi 28px”, “tombol selebar penuh”, “tambah paragraf penutup”" style="flex:1"><button id="cmdGo" class="p">Terapkan</button></div>
+<main>
+<aside class="l"><ul id="list"></ul><div class="row"><select id="addType" aria-label="Tipe blok"></select><button id="add">+ Blok</button></div><p class="note" id="warns"></p></aside>
+<section><iframe id="pv" title="Pratinjau email" sandbox="allow-same-origin"></iframe><p class="note">Klik bagian email di pratinjau untuk menyuntingnya. Uji kirim dulu ke diri sendiri; belum diuji di Gmail/Outlook sungguhan.</p></section>
+<aside class="r" id="panel"></aside>
+</main>
+
+<dialog id="dSet"><form method="dialog">
+<h3>Pengaturan</h3>
+<p class="warn">Kunci disimpan hanya di <code>localStorage</code> browser ini dan tidak pernah ada di berkas. Jangan dipakai di komputer bersama. Kunci AI memberi akses ke kuota/tagihan Anda: buat kunci khusus, beri batas pengeluaran, cabut bila bocor. Situs statis tidak bisa menyembunyikan rahasia; untuk dipakai tim, pakai server perantara. Di dashboard EmailJS, batasi domain ke situs GitHub Pages Anda dan aktifkan pembatasan laju.</p>
+<div id="setBody"></div>
+<div class="row" style="margin-top:12px"><button type="button" id="wipe">Hapus semua kunci</button><button class="p">Tutup</button></div>
+</form></dialog>
+<dialog id="dQ"><form method="dialog"><h3>Pemeriksaan email profesional</h3><div id="qBody"></div><div class="row" style="margin-top:12px"><button type="button" id="qFix">🛠 Perbaiki otomatis</button><button type="button" id="qAi">✨ Poles dengan AI</button><button class="p">Tutup</button></div></form></dialog>
+<dialog id="dAi"><form method="dialog">
+<h3>Naskah → desain otomatis</h3>
+<p class="note">Tempel naskah: email langsung dideteksi, didesain, dan (mode poles) dirapikan secara profesional. Dengan kunci → AI; tanpa kunci → pengurai otomatis di browser. Dengan AI, naskah dikirim ke penyedia aktif. Periksa hasilnya; bisa di-undo.</p>
+<label for="aiMode">Mode</label><select id="aiMode"><option value="poles">Desain + poles profesional (ejaan, nada, struktur; fakta tidak diubah)</option><option value="desain">Desain saja (teks apa adanya)</option></select>
+<textarea id="aiText" style="min-height:220px" placeholder="Tempel naskah email di sini"></textarea>
+<p class="note" id="aiMsg"></p>
+<div class="row"><button type="button" id="aiAuto" class="p">⚡ Desain otomatis (tanpa kunci)</button><button type="button" id="aiRun">✨ Desain dengan AI</button><button>Batal</button></div>
+</form></dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4.4.1/dist/email.min.js"></script>
+<script>
+'use strict';
+const TPL={"attachment": "<tr>\n<td class=\"px\" bgcolor=\"[[card]]\" style=\"background-color:[[card]];padding:26px 40px 0 40px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"[[soft]]\" style=\"background-color:[[soft]];border:1px solid [[rule]];border-radius:10px;border-collapse:separate;\">\n<tr>\n<td width=\"30\" valign=\"top\" style=\"padding:16px 0 16px 18px;font-family:[[font_body]];font-size:20px;line-height:24px;color:[[ink]];\">&#128206;<\/td>\n<td valign=\"top\" style=\"padding:15px 18px 15px 12px;font-family:[[font_body]];font-size:14px;line-height:22px;color:[[ink]];\">\n<p style=\"margin:0;font-family:[[font_body]];font-size:11px;line-height:16px;font-weight:bold;letter-spacing:1.5px;color:[[muted]];\">[[label]]<\/p>\n[[files_html]][[note_html]]\n<\/td>\n<\/tr>\n<\/table>\n<\/td>\n<\/tr>\n", "bullet-item": "<tr>\n<td width=\"20\" valign=\"top\" style=\"padding:11px 0 0 0;\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td width=\"7\" height=\"7\" bgcolor=\"[[accent]]\" style=\"background-color:[[accent]];border-radius:4px;font-size:0;line-height:0;\">&nbsp;<\/td><\/tr><\/table><\/td>\n<td valign=\"top\" style=\"padding:0 0 9px 0;font-family:[[font_body]];font-size:16px;line-height:27px;color:[[ink]];\">[[text_html]]<\/td>\n<\/tr>\n", "bullets": "<tr>\n<td class=\"px\" bgcolor=\"[[card]]\" style=\"background-color:[[card]];padding:14px 40px 0 40px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">\n[[items]]\n<\/table>\n<\/td>\n<\/tr>\n", "button": "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td height=\"24\" style=\"font-size:0;line-height:0;\">&nbsp;<\/td><\/tr><\/table>\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">\n<tr>\n<td align=\"center\" bgcolor=\"[[btn]]\" style=\"background-color:[[btn]];border-radius:[[radius]]px;\">\n<!--[if mso]><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td align=\"center\" bgcolor=\"[[btn]]\" style=\"padding:14px 30px;\"><![endif]-->\n<a href=\"[[url]]\" target=\"_blank\" style=\"display:inline-block;padding:14px 30px;font-family:[[font_body]];font-size:16px;line-height:20px;font-weight:bold;color:[[on_btn]];text-decoration:none;border-radius:[[radius]]px;\">[[label]]<\/a>\n<!--[if mso]><\/td><\/tr><\/table><![endif]-->\n<\/td>\n<\/tr>\n<\/table>\n", "callout": "<tr>\n<td class=\"px\" bgcolor=\"[[card]]\" style=\"background-color:[[card]];padding:26px 40px 0 40px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"[[bg]]\" style=\"background-color:[[bg]];border-left:5px solid [[border]];border-radius:10px;border-collapse:separate;\">\n<tr>\n<td style=\"padding:16px 22px;font-family:[[font_body]];font-size:15px;line-height:24px;color:[[ink_color]];\">[[title_html]][[text_html]]<\/td>\n<\/tr>\n<\/table>\n<\/td>\n<\/tr>\n", "cap": "<tr>\n<td height=\"16\" bgcolor=\"[[bg]]\" style=\"background-color:[[bg]];height:16px;border-radius:0 0 14px 14px;font-size:0;line-height:0;\">&nbsp;<\/td>\n<\/tr>\n", "cta": "<tr>\n<td class=\"px\" bgcolor=\"[[card]]\" style=\"background-color:[[card]];padding:34px 40px 0 40px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"[[dark]]\" style=\"background-color:[[dark]];border-radius:14px;border-collapse:separate;\">\n<tr>\n<td align=\"left\" style=\"padding:30px 32px;\">\n<p style=\"margin:0;font-family:[[font_head]];font-size:21px;line-height:30px;font-weight:bold;color:[[on_dark]];\">[[text_html]]<\/p>\n[[sub_html]][[button_html]]\n<\/td>\n<\/tr>\n<\/table>\n<\/td>\n<\/tr>\n", "divider": "<tr>\n<td class=\"px\" bgcolor=\"[[card]]\" style=\"background-color:[[card]];padding:30px 40px 0 40px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td height=\"1\" bgcolor=\"[[rule]]\" style=\"background-color:[[rule]];font-size:0;line-height:0;\">&nbsp;<\/td><\/tr><\/table>\n<\/td>\n<\/tr>\n", "greeting": "<tr>\n<td class=\"px\" bgcolor=\"[[card]]\" style=\"background-color:[[card]];padding:[[pt]]px 40px 0 40px;font-family:[[font_body]];font-size:18px;line-height:28px;color:[[ink]];\">[[text_html]]<\/td>\n<\/tr>\n", "header-banner-atas": "<tr>\n<td class=\"px\" bgcolor=\"[[accent]]\" style=\"background-color:[[accent]];padding:15px 40px;border-radius:14px 14px 0 0;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">\n<tr>\n<td align=\"left\" valign=\"middle\" style=\"font-family:[[font_body]];font-size:12px;line-height:18px;font-weight:bold;letter-spacing:2px;color:[[on_accent]];\">[[brand_html]]<\/td>\n<td align=\"right\" valign=\"middle\" style=\"font-family:[[font_body]];font-size:12px;line-height:18px;color:[[on_accent]];\">[[meta]]<\/td>\n<\/tr>\n<\/table>\n<\/td>\n<\/tr>\n<tr>\n<td class=\"px\" bgcolor=\"[[card]]\" style=\"background-color:[[card]];padding:40px 40px 0 40px;\">\n[[eyebrow_html]]\n<h1 class=\"h1\" style=\"margin:8px 0 0 0;font-family:[[font_head]];font-size:29px;line-height:37px;font-weight:bold;color:[[ink]];\">[[headline]]<\/h1>\n[[subline_html]]\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td height=\"20\" style=\"font-size:0;line-height:0;\">&nbsp;<\/td><\/tr><\/table>\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td width=\"44\" height=\"3\" bgcolor=\"[[accent]]\" style=\"background-color:[[accent]];font-size:0;line-height:0;\">&nbsp;<\/td><\/tr><\/table>\n<\/td>\n<\/tr>\n", "header-bersih": "<tr>\n<td class=\"px\" bgcolor=\"[[card]]\" style=\"background-color:[[card]];padding:30px 40px 0 40px;border-top:4px solid [[accent]];border-radius:14px 14px 0 0;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">\n<tr>\n<td align=\"left\" valign=\"middle\" style=\"font-family:[[font_body]];font-size:12px;line-height:18px;font-weight:bold;letter-spacing:2px;color:[[accent_text]];\">[[brand_html]]<\/td>\n<td align=\"right\" valign=\"middle\" style=\"font-family:[[font_body]];font-size:12px;line-height:18px;color:[[muted]];\">[[meta]]<\/td>\n<\/tr>\n<\/table>\n[[headline_html]]\n<\/td>\n<\/tr>\n", "header-hero-gelap": "<tr>\n<td class=\"px\" bgcolor=\"[[dark]]\" style=\"background-color:[[dark]];padding:30px 40px 0 40px;border-radius:14px 14px 0 0;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">\n<tr>\n<td align=\"left\" valign=\"middle\" style=\"font-family:[[font_body]];font-size:12px;line-height:18px;font-weight:bold;letter-spacing:2px;color:[[on_dark_muted]];\">[[brand_html]]<\/td>\n<td align=\"right\" valign=\"middle\" style=\"font-family:[[font_body]];font-size:12px;line-height:18px;color:[[on_dark_muted]];\">[[meta]]<\/td>\n<\/tr>\n<\/table>\n<\/td>\n<\/tr>\n<tr>\n<td class=\"px\" bgcolor=\"[[dark]]\" style=\"background-color:[[dark]];padding:34px 40px 46px 40px;\">\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td width=\"44\" height=\"3\" bgcolor=\"[[dark_accent]]\" style=\"background-color:[[dark_accent]];font-size:0;line-height:0;\">&nbsp;<\/td><\/tr><\/table>\n[[eyebrow_html]]\n<h1 class=\"h1\" style=\"margin:12px 0 0 0;font-family:[[font_head]];font-size:34px;line-height:42px;font-weight:bold;color:[[on_dark]];\">[[headline]]<\/h1>\n[[subline_html]]\n<\/td>\n<\/tr>\n", "heading": "<tr>\n<td class=\"px\" bgcolor=\"[[card]]\" style=\"background-color:[[card]];padding:32px 40px 0 40px;\">\n<h2 style=\"margin:0;font-family:[[font_head]];font-size:21px;line-height:28px;font-weight:bold;color:[[ink]];\">[[text_html]]<\/h2>\n<\/td>\n<\/tr>\n", "paragraph": "<tr>\n<td class=\"px\" bgcolor=\"[[card]]\" style=\"background-color:[[card]];padding:[[pt]]px 40px 0 40px;font-family:[[font_body]];font-size:16px;line-height:27px;color:[[ink]];\">[[text_html]]<\/td>\n<\/tr>\n", "part-attachment-file": "<p style=\"margin:3px 0 0 0;font-family:[[font_body]];font-size:15px;line-height:22px;font-weight:bold;color:[[ink]];\">[[text]]<\/p>\n", "part-attachment-note": "<p style=\"margin:6px 0 0 0;font-family:[[font_body]];font-size:13px;line-height:20px;color:[[muted]];\">[[text]]<\/p>\n", "part-callout-title": "<p style=\"margin:0 0 4px 0;font-family:[[font_body]];font-size:12px;line-height:18px;font-weight:bold;letter-spacing:1.5px;color:[[color]];\">[[text]]<\/p>\n", "part-cta-sub": "<p style=\"margin:10px 0 0 0;font-family:[[font_body]];font-size:15px;line-height:24px;color:[[on_dark_muted]];\">[[text]]<\/p>\n", "part-eyebrow": "<p style=\"margin:[[mt]]px 0 0 0;font-family:[[font_body]];font-size:12px;line-height:18px;font-weight:bold;letter-spacing:2px;color:[[color]];\">[[text]]<\/p>\n", "part-footer-note": "<p style=\"margin:[[mt]]px 0 0 0;font-family:[[font_body]];font-size:12px;line-height:19px;color:[[on_footer_muted]];\">[[text]]<\/p>\n", "part-headline-bersih": "<h1 class=\"h1\" style=\"margin:26px 0 0 0;font-family:[[font_head]];font-size:25px;line-height:32px;font-weight:bold;color:[[ink]];\">[[headline]]<\/h1>\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td height=\"14\" style=\"font-size:0;line-height:0;\">&nbsp;<\/td><\/tr><\/table>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td height=\"1\" bgcolor=\"[[rule]]\" style=\"background-color:[[rule]];font-size:0;line-height:0;\">&nbsp;<\/td><\/tr><\/table>\n", "part-logo": "<img src=\"[[logo_url]]\" width=\"[[logo_w]]\" alt=\"[[logo_alt]]\" style=\"display:block;border:0;outline:none;text-decoration:none;height:auto;max-width:100%;\">\n", "part-signoff-block": "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">\n<tr>\n<td width=\"4\" bgcolor=\"[[accent]]\" style=\"background-color:[[accent]];border-radius:2px;font-size:0;line-height:0;\">&nbsp;<\/td>\n<td valign=\"top\" style=\"padding:1px 0 1px 16px;\">\n[[name_html]][[title_html]][[org_html]][[contacts_html]]\n<\/td>\n<\/tr>\n<\/table>\n", "part-signoff-closing": "<p style=\"margin:0 0 16px 0;font-family:[[font_body]];font-size:16px;line-height:25px;color:[[on_footer_muted]];\">[[text]]<\/p>\n", "part-signoff-contact": "<p style=\"margin:[[mt]]px 0 0 0;font-family:[[font_body]];font-size:13px;line-height:20px;color:[[on_footer_muted]];\">[[text]]<\/p>\n", "part-signoff-name": "<p style=\"margin:0;font-family:[[font_head]];font-size:19px;line-height:26px;font-weight:bold;color:[[on_footer]];\">[[text]]<\/p>\n", "part-signoff-org": "<p style=\"margin:9px 0 0 0;font-family:[[font_body]];font-size:12px;line-height:18px;font-weight:bold;letter-spacing:1.5px;color:[[accent_text]];\">[[text]]<\/p>\n", "part-signoff-title": "<p style=\"margin:2px 0 0 0;font-family:[[font_body]];font-size:14px;line-height:21px;color:[[on_footer_muted]];\">[[text]]<\/p>\n", "part-step-text": "<p style=\"margin:[[mt]]px 0 0 0;font-family:[[font_body]];font-size:[[size]]px;line-height:[[lh]]px;color:[[color]];\">[[text]]<\/p>\n", "part-step-title": "<p style=\"margin:0;font-family:[[font_body]];font-size:17px;line-height:24px;font-weight:bold;color:[[ink]];\">[[text]]<\/p>\n", "part-subline": "<p style=\"margin:14px 0 0 0;font-family:[[font_body]];font-size:17px;line-height:26px;color:[[color]];\">[[text]]<\/p>\n", "part-trend": "<p style=\"margin:[[mt]]px 0 0 0;font-family:[[font_body]];font-size:13px;line-height:19px;font-weight:bold;color:[[color]];\">[[arrow]] [[text]]<\/p>\n", "shell": "<!DOCTYPE html>\n<html lang=\"[[lang]]\" xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">\n<meta name=\"x-apple-disable-message-reformatting\">\n<meta name=\"format-detection\" content=\"telephone=no, date=no, address=no, email=no\">\n<meta name=\"color-scheme\" content=\"light dark\">\n<meta name=\"supported-color-schemes\" content=\"light dark\">\n<title>[[title]]<\/title>\n<!--[if mso]>\n<xml><o:OfficeDocumentSettings><o:AllowPNG/><o:PixelsPerInch>96<\/o:PixelsPerInch><\/o:OfficeDocumentSettings><\/xml>\n<![endif]-->\n<style>\n/* Opsional: email tetap utuh tanpa blok ini (semua gaya utama sudah inline). */\nbody,table,td,a{-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;}\ntable,td{mso-table-lspace:0pt;mso-table-rspace:0pt;}\nimg{-ms-interpolation-mode:bicubic;border:0;outline:none;text-decoration:none;}\n@media only screen and (max-width:620px){\n.px{padding-left:22px !important;padding-right:22px !important;}\n.h1{font-size:27px !important;line-height:34px !important;}\n.col{display:block !important;width:auto !important;}\n.gap{display:block !important;width:auto !important;height:10px !important;}\ntd,p,h1,h2,a{overflow-wrap:anywhere;word-break:break-word;}\n.sv{padding-bottom:2px !important;}\n.sl{padding-left:22px !important;padding-top:0 !important;}\n}\n<\/style>\n<\/head>\n<body style=\"margin:0;padding:0;background-color:[[page]];\" bgcolor=\"[[page]]\">\n<div style=\"display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:[[page]];opacity:0;\">[[preheader]]<\/div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"[[page]]\" style=\"background-color:[[page]];\">\n<tr>\n<td align=\"center\" style=\"padding:28px 12px;\">\n<!--[if mso]><table role=\"presentation\" width=\"600\" align=\"center\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td><![endif]-->\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"max-width:600px;width:100%;\">\n[[rows]]\n<\/table>\n<!--[if mso]><\/td><\/tr><\/table><![endif]-->\n<\/td>\n<\/tr>\n<\/table>\n<\/body>\n<\/html>\n", "signoff": "<tr>\n<td class=\"px\" bgcolor=\"[[footer]]\" style=\"background-color:[[footer]];padding:34px 40px 34px 40px;border-top:1px solid [[rule]];border-radius:0 0 14px 14px;\">\n[[closing_html]][[block_html]][[note_html]]\n<\/td>\n<\/tr>\n", "spacer": "<tr>\n<td height=\"[[h]]\" bgcolor=\"[[bg]]\" style=\"background-color:[[bg]];height:[[h]]px;font-size:0;line-height:0;\">&nbsp;<\/td>\n<\/tr>\n", "stat-card": "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"[[soft]]\" style=\"background-color:[[soft]];border-left:5px solid [[accent]];border-radius:10px;border-collapse:separate;\">\n<tr>\n<td style=\"padding:[[pad]];\">\n<p style=\"margin:0;font-family:[[font_body]];font-size:11px;line-height:16px;font-weight:bold;letter-spacing:1.5px;color:[[muted]];\">[[label]]<\/p>\n<p style=\"margin:6px 0 0 0;font-family:[[font_head]];font-size:[[size]]px;line-height:[[lh]]px;font-weight:bold;color:[[accent_text]];\">[[value]]<\/p>\n[[trend_html]]\n<\/td>\n<\/tr>\n<\/table>\n", "stat-pair": "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">\n<tr>\n<td class=\"col\" width=\"49%\" valign=\"top\">\n[[first]]\n<\/td>\n<td class=\"gap\" width=\"2%\" style=\"font-size:0;line-height:0;\">&nbsp;<\/td>\n<td class=\"col\" width=\"49%\" valign=\"top\">\n[[second]]\n<\/td>\n<\/tr>\n<\/table>\n", "stat-row": "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"[[soft]]\" style=\"background-color:[[soft]];border-left:5px solid [[accent]];border-radius:10px;border-collapse:separate;\">\n<tr>\n<td class=\"col sv\" width=\"[[colw]]\" valign=\"middle\" style=\"padding:16px 8px 16px 22px;\">\n<p style=\"margin:0;font-family:[[font_head]];font-size:[[size]]px;line-height:[[lh]]px;font-weight:bold;color:[[accent_text]];\">[[value]]<\/p>\n<\/td>\n<td class=\"col sl\" valign=\"middle\" style=\"padding:16px 22px 16px 8px;font-family:[[font_body]];font-size:14px;line-height:21px;color:[[ink]];\">[[label]][[trend_html]]<\/td>\n<\/tr>\n<\/table>\n", "stat-stack-item": "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td style=\"padding:0 0 10px 0;\">\n[[card]]\n<\/td><\/tr><\/table>\n", "stats-wrap": "<tr>\n<td class=\"px\" bgcolor=\"[[card]]\" style=\"background-color:[[card]];padding:26px 40px 0 40px;\">\n[[inner]]\n<\/td>\n<\/tr>\n", "step": "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td style=\"padding:0 0 12px 0;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"[[soft]]\" style=\"background-color:[[soft]];border:1px solid [[rule]];border-radius:12px;border-collapse:separate;\">\n<tr>\n<td width=\"38\" valign=\"top\" style=\"padding:18px 0 18px 18px;\">\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td width=\"38\" height=\"38\" align=\"center\" valign=\"middle\" bgcolor=\"[[accent]]\" style=\"background-color:[[accent]];border-radius:19px;font-family:[[font_head]];font-size:17px;line-height:38px;font-weight:bold;color:[[on_accent]];\">[[n]]<\/td><\/tr><\/table>\n<\/td>\n<td valign=\"top\" style=\"padding:16px 20px 16px 16px;\">\n[[title_html]][[text_html]]\n<\/td>\n<\/tr>\n<\/table>\n<\/td><\/tr><\/table>\n", "steps": "<tr>\n<td class=\"px\" bgcolor=\"[[card]]\" style=\"background-color:[[card]];padding:14px 40px 0 40px;\">\n[[items]]\n<\/td>\n<\/tr>\n"};
+const DESIGN={"versi": "1.0", "catatan": "Sumber kebenaran tunggal untuk palet & layout. Jangan mengarang hex baru saat email dibuat; ubah file ini bila palet memang ingin diganti, lalu jalankan: python scripts/lint_email.py --palet", "lebar_kontainer": 600, "pasangan_kontras": [{"teks": "ink", "latar": "card", "min": 7, "untuk": "teks isi di kartu"}, {"teks": "ink", "latar": "soft", "min": 7, "untuk": "teks isi di panel tint"}, {"teks": "muted", "latar": "card", "min": 4.5, "untuk": "teks sekunder di kartu"}, {"teks": "muted", "latar": "soft", "min": 4.5, "untuk": "teks sekunder di panel tint"}, {"teks": "accent_text", "latar": "card", "min": 4.5, "untuk": "teks/angka aksen di kartu"}, {"teks": "accent_text", "latar": "soft", "min": 4.5, "untuk": "teks/angka aksen di panel tint"}, {"teks": "on_accent", "latar": "accent", "min": 4.5, "untuk": "angka di lingkaran langkah / teks di strip banner"}, {"teks": "accent", "latar": "card", "min": 3, "untuk": "bentuk aksen vs kartu"}, {"teks": "on_dark", "latar": "dark", "min": 7, "untuk": "judul di hero & CTA"}, {"teks": "on_dark_muted", "latar": "dark", "min": 4.5, "untuk": "teks sekunder di hero & CTA"}, {"teks": "dark_accent", "latar": "dark", "min": 4.5, "untuk": "eyebrow di hero"}, {"teks": "on_btn", "latar": "btn", "min": 4.5, "untuk": "teks tombol CTA"}, {"teks": "btn", "latar": "dark", "min": 3, "untuk": "tombol vs kotak CTA"}, {"teks": "on_footer", "latar": "footer", "min": 7, "untuk": "teks footer"}, {"teks": "on_footer_muted", "latar": "footer", "min": 4.5, "untuk": "teks footer sekunder"}, {"teks": "pos", "latar": "card", "min": 4.5, "untuk": "tren naik di kartu"}, {"teks": "pos", "latar": "soft", "min": 4.5, "untuk": "tren naik di panel tint"}, {"teks": "neg", "latar": "card", "min": 4.5, "untuk": "tren turun di kartu"}, {"teks": "neg", "latar": "soft", "min": 4.5, "untuk": "tren turun di panel tint"}, {"teks": "warn_ink", "latar": "warn_bg", "min": 7, "untuk": "teks callout peringatan"}], "palet": {"navy": {"nama": "Navy Corporate", "nada": "Formal, korporat, investor relations, regulator, klien korporat.", "font_head": "Georgia, 'Times New Roman', Times, serif", "font_body": "Arial, Helvetica, sans-serif", "warna": {"page": "#EAEFF5", "card": "#FFFFFF", "soft": "#EEF3FA", "rule": "#D6DEE9", "ink": "#16202E", "muted": "#566478", "accent": "#1E4E8C", "on_accent": "#FFFFFF", "accent_text": "#17407A", "dark": "#0B2447", "on_dark": "#F4F7FB", "on_dark_muted": "#B9C6DA", "dark_accent": "#E0BC5A", "btn": "#E0BC5A", "on_btn": "#0B2447", "footer": "#F1F4F8", "on_footer": "#16202E", "on_footer_muted": "#566478", "pos": "#0B6B43", "neg": "#B42318", "warn_bg": "#FFF6E5", "warn_border": "#D99A00", "warn_ink": "#6B4500"}}, "slate-mint": {"nama": "Slate & Mint", "nada": "Ramah, sambutan, onboarding, komunitas, tim internal yang hangat.", "font_head": "Arial, Helvetica, sans-serif", "font_body": "Arial, Helvetica, sans-serif", "warna": {"page": "#EDF2F4", "card": "#FFFFFF", "soft": "#E8F7F1", "rule": "#D3DFE3", "ink": "#1B2733", "muted": "#566876", "accent": "#15A67D", "on_accent": "#0D2B26", "accent_text": "#0A6B53", "dark": "#1E2B3A", "on_dark": "#F2F6F8", "on_dark_muted": "#B7C4CF", "dark_accent": "#5EE2B8", "btn": "#5EE2B8", "on_btn": "#0F2A24", "footer": "#F2F6F7", "on_footer": "#1B2733", "on_footer_muted": "#566876", "pos": "#0A6B53", "neg": "#B42318", "warn_bg": "#FFF6E5", "warn_border": "#D99A00", "warn_ink": "#6B4500"}}, "emerald": {"nama": "Emerald", "nada": "Pertumbuhan, pencapaian positif, milestone, rekor, keberlanjutan.", "font_head": "Georgia, 'Times New Roman', Times, serif", "font_body": "Arial, Helvetica, sans-serif", "warna": {"page": "#ECF3EF", "card": "#FFFFFF", "soft": "#E7F5EC", "rule": "#D2E3D9", "ink": "#10241B", "muted": "#4F6458", "accent": "#047857", "on_accent": "#FFFFFF", "accent_text": "#065F46", "dark": "#064E3B", "on_dark": "#F0FBF6", "on_dark_muted": "#A7D9C2", "dark_accent": "#6EE7B7", "btn": "#6EE7B7", "on_btn": "#064E3B", "footer": "#F1F6F3", "on_footer": "#10241B", "on_footer_muted": "#4F6458", "pos": "#065F46", "neg": "#B42318", "warn_bg": "#FFF6E5", "warn_border": "#D99A00", "warn_ink": "#6B4500"}}, "burgundy": {"nama": "Burgundy", "nada": "Penting, urgent, perhatian khusus, kepatuhan, batas waktu, perubahan berdampak.", "font_head": "Georgia, 'Times New Roman', Times, serif", "font_body": "Arial, Helvetica, sans-serif", "warna": {"page": "#F4EDEE", "card": "#FFFFFF", "soft": "#FBEFF1", "rule": "#E6D2D6", "ink": "#26161B", "muted": "#664F57", "accent": "#9B1B3C", "on_accent": "#FFFFFF", "accent_text": "#8A1636", "dark": "#5C1026", "on_dark": "#FDF3F5", "on_dark_muted": "#E8BCC6", "dark_accent": "#F6C86A", "btn": "#F6C86A", "on_btn": "#4A0D1F", "footer": "#F7F1F2", "on_footer": "#26161B", "on_footer_muted": "#664F57", "pos": "#0B6B43", "neg": "#8A1636", "warn_bg": "#FFF4E0", "warn_border": "#D99A00", "warn_ink": "#6B4500"}}, "monokrom": {"nama": "Monokrom", "nada": "Netral, serbaguna, minimalis, teks padat, follow-up santai.", "font_head": "Arial, Helvetica, sans-serif", "font_body": "Arial, Helvetica, sans-serif", "warna": {"page": "#F0F0F1", "card": "#FFFFFF", "soft": "#F5F5F6", "rule": "#DDDDDF", "ink": "#17181A", "muted": "#5B5D62", "accent": "#17181A", "on_accent": "#FFFFFF", "accent_text": "#17181A", "dark": "#17181A", "on_dark": "#F5F5F6", "on_dark_muted": "#B5B7BC", "dark_accent": "#D9DADD", "btn": "#FFFFFF", "on_btn": "#17181A", "footer": "#F5F5F6", "on_footer": "#17181A", "on_footer_muted": "#5B5D62", "pos": "#1B6B45", "neg": "#B42318", "warn_bg": "#FFF6E5", "warn_border": "#D99A00", "warn_ink": "#6B4500"}}}, "layout": {"hero-gelap": {"nama": "Hero Gelap", "ringkas": "Blok judul besar di atas dengan latar gelap/warna kuat (eyebrow, judul, garis aksen); isi terang di bawahnya."}, "banner-atas": {"nama": "Banner Atas", "ringkas": "Strip warna aksen berisi logo/nama organisasi di atas; judul dan isi tetap terang."}, "bersih": {"nama": "Bersih", "ringkas": "Tanpa hero: garis aksen tipis, nama organisasi kecil, judul ringkas, langsung ke konten. Paling ringan dan netral."}}};
+const SAMPLE={"lang": "id", "subject": "Pembaruan Kinerja Kuartal III 2026", "preheader": "Pendapatan Rp 48,6 miliar (+18,4%), laba bersih Rp 7,9 miliar, dan tiga fokus kuartal IV.", "brand": {"name": "PT Cakrawala Digital Nusantara", "logo_url": "", "logo_alt": "", "logo_width": 150}, "eyebrow": "Pembaruan Investor", "headline": "Pembaruan Kinerja Kuartal III 2026", "subline": "", "meta": "Kuartal III 2026", "blocks": [{"type": "greeting", "text": "Yth. Bapak Hendra Wijaya,", "name": "Hendra Wijaya"}, {"type": "paragraph", "text": "Terima kasih atas kepercayaan Bapak kepada PT Cakrawala Digital Nusantara. Berikut kami sampaikan pembaruan kinerja perusahaan untuk kuartal III tahun 2026."}, {"type": "paragraph", "text": "Pendapatan konsolidasi kami mencapai ==Rp 48,6 miliar==, tumbuh ==18,4%== dibandingkan kuartal sebelumnya. Laba bersih naik menjadi ==Rp 7,9 miliar==, dan basis pelanggan aktif bertambah ==2.350 pelanggan baru==."}, {"type": "stats", "items": [{"value": "Rp 48,6 miliar", "label": "Pendapatan konsolidasi", "trend": "up", "trend_text": "18,4% dibanding kuartal sebelumnya"}, {"value": "Rp 7,9 miliar", "label": "Laba bersih"}, {"value": "2.350", "label": "Pelanggan aktif baru"}]}, {"type": "paragraph", "text": "Ada tiga hal yang menjadi fokus kami pada kuartal IV:"}, {"type": "steps", "items": [{"title": "Perluasan kapasitas", "text": "Menambah dua pusat data baru di Jawa Barat dan Sulawesi Selatan untuk memenuhi lonjakan permintaan."}, {"title": "Penguatan tata kelola", "text": "Menyempurnakan kebijakan manajemen risiko dan pelaporan sesuai standar OJK terbaru."}, {"title": "Efisiensi operasional", "text": "Menargetkan penurunan biaya operasional sebesar **6%** melalui otomasi proses."}]}, {"type": "attachment", "files": ["Laporan_Kinerja_Q3_2026.pdf"], "note": "Laporan lengkap kuartal III 2026."}, {"type": "cta", "text": "Apakah Bapak berkenan menjadwalkan sesi diskusi singkat pada **minggu ketiga November** untuk membahas rencana kuartal IV?", "button_text": "Jadwalkan Diskusi", "button_url": "https://example.com/jadwal"}, {"type": "signoff", "closing": "Hormat kami,", "name": "Rina Kusumawati", "title": "Direktur Hubungan Investor", "org": "PT Cakrawala Digital Nusantara"}]};
+
+/* ===== Renderer: port scripts/render_email.py ===== */
+const LEAD={'hero-gelap':40,'banner-atas':22,'bersih':28};
+const I18N={id:{attachment:'LAMPIRAN'},en:{attachment:'ATTACHMENT'}};
+const MONTHS='Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember|January|February|March|May|June|July|August|October|December';
+const UNITS='miliar|triliun|juta|ribu|persen|%|hari|minggu|bulan|tahun|jam|menit|billion|trillion|million|thousand|percent|days|weeks|months|years|hours';
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const attr=s=>esc(s||'').replace(/"/g,'&quot;').replace(/'/g,'&#x27;');
+const h2r=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const r2h=(r,g,b)=>'#'+[r,g,b].map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('').toUpperCase();
+const mix=(a,b,t)=>{const x=h2r(a),y=h2r(b);return r2h(...[0,1,2].map(i=>x[i]+(y[i]-x[i])*t))};
+const lum=h=>{const f=c=>{c/=255;return c<=0.03928?c/12.92:((c+0.055)/1.055)**2.4};const[r,g,b]=h2r(h);return .2126*f(r)+.7152*f(g)+.0722*f(b)};
+const contrast=(a,b)=>{let x=lum(a),y=lum(b);if(x<y)[x,y]=[y,x];return(x+.05)/(y+.05)};
+function normHex(s){s=String(s).trim().replace(/^#/,'');if(/^[0-9a-f]{3}$/i.test(s))s=[...s].map(c=>c+c).join('');if(!/^[0-9a-f]{6}$/i.test(s))throw new Error('Warna hex tidak valid: '+s);return'#'+s.toUpperCase()}
+function deriveBrand(base,accent){
+ const a=normHex(accent),t={...base},W='#FFFFFF',K='#111418';
+ t.accent=a;t.on_accent=contrast(W,a)>=contrast(K,a)?W:K;t.soft=mix(a,W,.9);
+ let x=a;for(let i=0;i<40&&Math.min(contrast(x,t.card),contrast(x,t.soft))<5;i++)x=mix(x,'#000000',.06);t.accent_text=x;
+ let d=mix(a,'#000000',.62);for(let i=0;i<30&&contrast(t.on_dark,d)<7;i++)d=mix(d,'#000000',.1);t.dark=d;
+ let m=mix(a,W,.78);for(let i=0;i<30&&contrast(m,d)<4.5;i++)m=mix(m,W,.1);t.on_dark_muted=m;
+ let y=a;for(let i=0;i<40&&contrast(y,d)<4.5;i++)y=mix(y,W,.08);t.dark_accent=y;t.btn=y;
+ t.on_btn=[d,K,W].reduce((p,q)=>contrast(q,y)>contrast(p,y)?q:p);return t}
+const checkTokens=tk=>DESIGN.pasangan_kontras.map(p=>[p,contrast(tk[p.teks],tk[p.latar])]).filter(([p,r])=>r<p.min).map(([p,r])=>`Kontras rendah: ${p.teks}/${p.latar} ${r.toFixed(2)}:1 < ${p.min}:1 (${p.untuk})`);
+const fill=(n,v)=>{if(!(n in TPL))throw new Error('Templat tidak ada: '+n);return TPL[n].replace(/\[\[(\w+)\]\]/g,(m,k)=>{if(k in v)return String(v[k]);throw new Error(`Templat ${n}: placeholder tanpa nilai ${k}`)})};
+function nbspFix(t,units=true,dates=true){
+ t=t.replace(/\b(Rp\.?|US\$|USD|IDR|EUR|SGD)[ \t]+(?=\d)/g,'$1\u00a0');
+ if(units)t=t.replace(new RegExp(`(\\d)[ \\t]+(${UNITS})(?!\\w)`,'g'),'$1\u00a0$2');
+ if(dates)t=t.replace(new RegExp(`(\\b\\d{1,2})[ \\t]+(${MONTHS})\\b`,'g'),'$1\u00a0$2');return t}
+const breakable=s=>s.replace(/([_./\-])(?=[A-Za-z0-9])/g,'$1\u200b');
+function widowBind(text,max=16){const t=text.replace(/\s+$/,''),m=/(\S+)[ \t]+(\S+)$/.exec(t);if(!m)return text;
+ const core=s=>s.replace(/==|\*\*/g,'');if(core(m[1]).length+core(m[2]).length+1>max)return text;
+ return t.slice(0,m.index)+m[1]+'\u00a0'+m[2]+text.slice(t.length)}
+function widowHeadline(text){const w=text.trim().split(' ');
+ if(w.length>=4&&w.slice(-3).join(' ').length<=16)return w.slice(0,-3).join(' ')+' '+w.slice(-3).join('\u00a0');
+ if(w.length>=3&&w.slice(-2).join(' ').length<=22)return w.slice(0,-2).join(' ')+' '+w.slice(-2).join('\u00a0');return text}
+const fixEnt=s=>s.replace(/\u00a0/g,'&nbsp;').replace(/\u200b/g,'&#8203;');
+const plain=(t,u=true,d=true)=>fixEnt(esc(nbspFix(t||'',u,d)));
+const valueHtml=t=>plain(t,false,false);
+const safeUrl=u=>{u=(u||'').trim();return/^(https?:\/\/|mailto:|tel:)/i.test(u)?u:null};
+const stripMarkup=t=>t.replace(/\[([^\]\n]+)\]\((?:[^\s)]+)\)/g,'$1').replace(/==|\*\*/g,'').replace(/\s+/g,' ').trim();
+const FONTS={Arial:'Arial, Helvetica, sans-serif',Georgia:"Georgia, 'Times New Roman', Times, serif",'Times New Roman':"'Times New Roman', Times, serif",Verdana:'Verdana, Geneva, sans-serif',Tahoma:'Tahoma, Geneva, sans-serif','Trebuchet MS':"'Trebuchet MS', Helvetica, sans-serif",'Courier New':"'Courier New', Courier, monospace"};
+const okHex=v=>/^#[0-9a-f]{6}$/i.test(v||'');
+function span(k,v,x){if(k==='c'&&okHex(v))return`<span style="color:${v.toUpperCase()};">${x}</span>`;
+ if(k==='s'){const n=parseInt(v);if(n>=8&&n<=60)return`<span style="font-size:${n}px;line-height:${Math.round(n*1.45)}px;">${x}</span>`}
+ if(k==='f'&&FONTS[v])return`<span style="font-family:${FONTS[v]};">${x}</span>`;return x}
+/* Gaya per blok (block.style): ukuran, font, B/I/U, warna, rata, jarak, latar */
+const STY_BASE={greeting:18,paragraph:16,heading:21,bullets:16,callout:15,cta:21,steps:17,attachment:15};
+function styleBlock(out,b,c){const s=b.style;if(!s||!STY_BASE[b.type])return out;const k=c.tk;
+ const fs=parseInt(s.fontSize);
+ if(fs>=10&&fs<=48){const r=fs/STY_BASE[b.type];out=out.replace(/(?<!<span style=")font-size:(\d+)px;line-height:(\d+)px/g,(m,a,l)=>`font-size:${Math.round(a*r)}px;line-height:${Math.round(l*r)}px`)}
+ if(FONTS[s.fontFamily])out=out.replace(/(?<!<span style=")font-family:[^;"]+;/g,()=>'font-family:'+FONTS[s.fontFamily]+';');
+ const dec=[s.italic&&'font-style:italic;',s.underline&&'text-decoration:underline;',s.bold&&'font-weight:bold;',['left','center','right'].includes(s.align)&&`text-align:${s.align};`].filter(Boolean).join('');
+ if(dec)out=out.replace(/(?<!<span style=")font-family:/g,m=>dec+m);
+ const base=b.type==='cta'?k.on_dark:k.ink;
+ if(okHex(s.color)){out=out.replace(new RegExp('(?<![-\\w])color:'+base+';','gi'),()=>'color:'+s.color.toUpperCase()+';');
+  if(b.type!=='cta'&&contrast(s.color,okHex(s.bg)?s.bg:k.card)<4.5)c.warn(`Kontras teks blok ${b.type} rendah (<4.5:1); pilih warna lebih gelap/terang.`)}
+ const pt=parseInt(s.padTop),pb=parseInt(s.padBottom);
+ if(pt>=0||pb>=0)out=out.replace(/padding:(\d+)px 40px (\d+)(?:px)? 40px/,(m,a,z)=>`padding:${pt>=0?Math.min(pt,120):a}px 40px ${pb>=0?Math.min(pb,120):z}px 40px`);
+ if(okHex(s.bg)&&b.type!=='cta')out=out.replace(`bgcolor="${k.card}" style="background-color:${k.card};`,()=>`bgcolor="${s.bg.toUpperCase()}" style="background-color:${s.bg.toUpperCase()};`);
+ return out}
+function inline(text,c,dark=false,widow=0){
+ const ac=dark?c.tk.dark_accent:c.tk.accent_text,st=[];
+ const keep=s=>{st.push(s);return`\x00${st.length-1}\x00`};
+ const mk=s=>{for(let i=0;i<5;i++){const n=s.replace(/\{([csf]):([^|{}]+)\|([^{}]+)\}/g,(m,k,v,x)=>span(k,v.trim(),x));if(n===s)break;s=n}
+  return s.replace(/\^\^(.+?)\^\^/gs,'<em style="font-style:italic;">$1</em>').replace(/__(.+?)__/gs,'<u style="text-decoration:underline;">$1</u>').replace(/==(.+?)==/gs,(m,a)=>`<strong style="font-weight:bold;color:${ac};">${a}</strong>`).replace(/\*\*(.+?)\*\*/gs,(m,a)=>`<strong style="font-weight:bold;">${a}</strong>`)};
+ const A=(u,l)=>`<a href="${u}" target="_blank" style="color:${ac};text-decoration:underline;font-weight:bold;">${l}</a>`;
+ let p=nbspFix(text);if(widow)p=widowBind(p,widow);let t=esc(p);
+ t=t.replace(/\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:|tel:)[^\s)]+)\)/g,(m,l,u)=>keep(A(u,mk(l))));
+ t=t.replace(/(?<![\w/="'>@.-])(https?:\/\/[^\s<>]+?)(?=[.,;:!?)]*(?:\s|$))/g,(m,u)=>keep(A(u,breakable(u))));
+ t=t.replace(/(?<![\w./@-])([\w.+-]+@[\w-]+(?:\.[\w-]+)+)(?![\w@-])/g,(m,e)=>keep(A('mailto:'+e,e)));
+ t=mk(t).replace(/\n/g,'<br>').replace(/\x00(\d+)\x00/g,(m,i)=>st[i]);return fixEnt(t)}
+const need=(b,k,kind)=>{if(!b[k])throw new Error(`Blok '${kind}' wajib punya field '${k}'`);return b[k]};
+function valueSize(v,mode){const T={single:[[7,40,46],[12,32,40],[18,27,34],[1e9,22,30]],pair:[[6,32,38],[10,26,32],[16,22,28],[1e9,19,26]],row:[[8,28,34],[12,24,30],[16,20,26],[1e9,18,24]]}[mode];
+ for(const[mx,s,l]of T)if(v.length<=mx)return[s,l];return[T[3][1],T[3][2]]}
+function trend(it,c,mt=7){const tr=(it.trend||'').toLowerCase(),tx=(it.trend_text||'').trim();if(!tr&&!tx)return'';
+ const[ar,co]=tr==='up'?['&#9650;',c.tk.pos]:tr==='down'?['&#9660;',c.tk.neg]:['&ndash;',c.tk.muted];
+ return c.f('part-trend',{mt,color:co,arrow:ar,text:plain(tx)})}
+const H={
+ greeting(b,c){let t=need(b,'text','greeting');const n=b.name;if(n&&t.includes(n)&&!t.includes('=='))t=t.replace(n,`==${n}==`);return c.f('greeting',{pt:c.pt(28),text_html:inline(t,c)})},
+ paragraph:(b,c)=>c.f('paragraph',{pt:c.pt(16),text_html:inline(need(b,'text','paragraph'),c,false,16)}),
+ heading:(b,c)=>c.f('heading',{text_html:inline(need(b,'text','heading'),c)}),
+ bullets:(b,c)=>c.f('bullets',{items:need(b,'items','bullets').map(i=>c.f('bullet-item',{text_html:inline(i,c,false,16)})).join('')}),
+ stats(b,c){let it=need(b,'items','stats');if(it.length>5){c.warn('Lebih dari 5 angka disorot; hanya 5 pertama dipakai.');it=it.slice(0,5)}c.stats.stats+=it.length;
+  const card=(x,mode,pad)=>{const v=String(need(x,'value','stats.item')),[s,l]=valueSize(v,mode);return c.f('stat-card',{pad,label:plain(String(x.label||'').toUpperCase()),value:valueHtml(v),size:s,lh:l,trend_html:trend(x,c)})};
+  let inner;if(it.length===1)inner=card(it[0],'single','22px 26px');
+  else if(it.length===2)inner=c.f('stat-pair',{first:card(it[0],'pair','18px 20px'),second:card(it[1],'pair','18px 20px')});
+  else{const vs=it.map(x=>String(need(x,'value','stats.item'))),mx=Math.max(...vs.map(v=>v.length)),[s,l]=valueSize('x'.repeat(mx),'row'),colw=Math.trunc(Math.min(230,Math.max(96,mx*s*.62+36)));
+   inner=it.map((x,i)=>c.f('stat-stack-item',{card:c.f('stat-row',{value:valueHtml(vs[i]),label:plain(String(x.label||'')),size:s,lh:l,colw,trend_html:trend(x,c,3)})})).join('')}
+  return c.f('stats-wrap',{inner})},
+ steps(b,c){const it=need(b,'items','steps');c.stats.steps+=it.length;
+  return c.f('steps',{items:it.map((x,i)=>{const ti=(x.title||'').trim(),tx=(x.text||'').trim();if(!ti&&!tx)throw new Error(`Langkah ${i+1} kosong`);
+   return c.f('step',{n:i+1,title_html:ti?c.f('part-step-title',{text:inline(ti,c)}):'',text_html:tx?c.f('part-step-text',{mt:ti?4:0,size:ti?15:16,lh:ti?23:25,color:ti?c.tk.muted:c.tk.ink,text:inline(tx,c,false,14)}):''})}).join('')})},
+ callout(b,c){const k=c.tk,w=['warning','peringatan','penting','urgent'].includes((b.variant||'info').toLowerCase());
+  const[bg,bo,ik,tc]=w?[k.warn_bg,k.warn_border,k.warn_ink,k.warn_ink]:[k.soft,k.accent,k.ink,k.accent_text];const ti=(b.title||'').trim();
+  return c.f('callout',{bg,border:bo,ink_color:ik,title_html:ti?c.f('part-callout-title',{color:tc,text:plain(ti.toUpperCase())}):'',text_html:inline(need(b,'text','callout'),c,false,16)})},
+ cta(b,c){c.stats.cta=true;const sub=(b.subtext||'').trim(),label=(b.button_text||'').trim(),url=safeUrl(b.button_url);let btn='';
+  if(label&&url){btn=c.f('button',{url:attr(url),label:plain(label),radius:parseInt(b.radius??8)});c.stats.button=true;
+   const bw=String(b.button_width??'').trim().toLowerCase(),bh=parseInt(b.button_height);
+   if(bh>0){const v=Math.round((Math.max(32,Math.min(96,bh))-20)/2);btn=btn.split('padding:14px 30px').join(`padding:${v}px 30px`)}
+   if(bw){const full=bw==='full'||bw==='penuh'||bw==='100%',px=Math.max(100,Math.min(520,parseInt(bw)||0));
+    if(full||parseInt(bw)>0){const W=full?'100%':px+'px';
+     btn=btn.replace('<table role="presentation" cellpadding="0" cellspacing="0" border="0">\n<tr>\n<td align="center"',`<table role="presentation" width="${W}" cellpadding="0" cellspacing="0" border="0" style="width:${W};max-width:100%;">\n<tr>\n<td align="center"`).replace('display:inline-block;','display:block;text-align:center;')}}}
+  else if(label||b.button_url)c.warn('Tombol CTA dilewati: butuh teks tombol DAN link https/mailto/tel yang valid.');
+  return c.f('cta',{text_html:inline(need(b,'text','cta'),c,true,12),sub_html:sub?c.f('part-cta-sub',{text:inline(sub,c,true,12)}):'',button_html:btn})},
+ attachment(b,c){c.stats.attachment=true;let f=b.files||[];if(typeof f==='string')f=[f];const n=(b.note||'').trim();if(!f.length&&!n)throw new Error("Blok 'attachment' butuh files dan/atau note");
+  return c.f('attachment',{label:(I18N[c.lang]||I18N.id).attachment,files_html:f.map(x=>c.f('part-attachment-file',{text:plain(breakable(x))})).join(''),note_html:n?c.f('part-attachment-note',{text:inline(n,c)}):''})},
+ divider:(b,c)=>c.f('divider',{}),
+ spacer:(b,c)=>c.f('spacer',{h:parseInt(b.height??16),bg:c.tk.card}),
+ signoff(b,c){if(c.signoff)c.warn('Ada lebih dari satu blok signoff; yang terakhir dipakai.');c.signoff=b;return''}
+};
+function footer(c,content){const k=c.tk,so=c.signoff||{},note=(content.footer_note||'').trim();
+ if(!c.signoff&&!note)return c.f('spacer',{h:30,bg:k.card})+c.f('cap',{bg:k.card});
+ const cl=(so.closing||'').trim(),nm=(so.name||'').trim(),ti=(so.title||'').trim(),og=(so.org||'').trim(),ct=so.contacts||[];let bh='';
+ if(nm||ti||og||ct.length)bh=c.f('part-signoff-block',{name_html:nm?c.f('part-signoff-name',{text:plain(nm)}):'',title_html:ti?c.f('part-signoff-title',{text:plain(ti)}):'',org_html:og?c.f('part-signoff-org',{text:plain(og.toUpperCase())}):'',contacts_html:ct.map((x,i)=>c.f('part-signoff-contact',{mt:i?2:10,text:inline(x,c)})).join('')});
+ return c.f('spacer',{h:40,bg:k.card})+c.f('signoff',{closing_html:cl?c.f('part-signoff-closing',{text:inline(cl,c)}):'',block_html:bh,note_html:note?c.f('part-footer-note',{mt:bh||cl?24:0,text:inline(note,c)}):''})}
+function header(c,ct){const br=ct.brand||{},nm=(br.name||'').trim(),logo=(br.logo_url||'').trim(),k=c.tk;let bh;
+ if(logo){if(!/^https:\/\//i.test(logo))c.warn('logo_url sebaiknya URL https publik.');if(c.layout!=='bersih')c.warn('Logo di latar berwarna: pakai PNG dengan pelat putih tertanam atau versi terang.');
+  bh=c.f('part-logo',{logo_url:attr(logo),logo_w:parseInt(br.logo_width||140),logo_alt:attr(br.logo_alt||nm||'Logo')})}else bh=nm?plain(nm.toUpperCase()):'&nbsp;';
+ const meta=plain(ct.meta||'')||'&nbsp;',eb=(ct.eyebrow||'').trim().toUpperCase(),hl=(ct.headline||ct.subject||'').trim(),sl=(ct.subline||'').trim();
+ const cm={brand_html:bh,meta,headline:plain(widowHeadline(hl))};
+ if(c.layout==='hero-gelap')return c.f('header-hero-gelap',{...cm,eyebrow_html:eb?c.f('part-eyebrow',{mt:18,color:k.dark_accent,text:plain(eb)}):'',subline_html:sl?c.f('part-subline',{color:k.on_dark_muted,text:plain(sl)}):''});
+ if(c.layout==='banner-atas')return c.f('header-banner-atas',{...cm,eyebrow_html:eb?c.f('part-eyebrow',{mt:0,color:k.accent_text,text:plain(eb)}):'',subline_html:sl?c.f('part-subline',{color:k.muted,text:plain(sl)}):''});
+ return c.f('header-bersih',{brand_html:bh,meta,headline_html:hl?c.f('part-headline-bersih',{headline:plain(widowHeadline(hl))}):''})}
+/* opts.preview=true menambah data-bid pada baris blok (hanya untuk pratinjau) */
+function render(content,palet,layout,accent,opts={}){
+ const p=DESIGN.palet[palet];let tk={...p.warna};const notes=[];
+ if(accent){tk=deriveBrand(tk,accent);notes.push(...checkTokens(tk))}
+ const c={tk,fh:p.font_head,fb:p.font_body,layout,lang:(content.lang||'id').slice(0,2).toLowerCase(),first:true,warnings:[],signoff:null,stats:{steps:0,stats:0,cta:false,button:false,attachment:false}};
+ c.f=(n,kw)=>fill(n,{...tk,font_head:c.fh,font_body:c.fb,...kw});c.pt=r=>c.first?LEAD[layout]:r;c.warn=m=>{if(!c.warnings.includes(m))c.warnings.push(m)};
+ const bl=content.blocks;if(!Array.isArray(bl)||!bl.length)throw new Error("Dokumen wajib punya daftar blok yang tidak kosong.");
+ const tag=(h,b)=>opts.preview&&b.id?h.replace('<tr>',`<tr data-bid="${b.id}">`):h;
+ const hd=header(c,content),rows=[];
+ bl.forEach((b,i)=>{if(!H[b.type])throw new Error(`Blok #${i+1}: type '${b.type}' tidak dikenal`);rows.push(tag(styleBlock(H[b.type](b,c),b,c),b));c.first=false});
+ const so=bl.filter(b=>b.type==='signoff').pop(),ft=footer(c,content),
+  fo=so?tag(ft.replace(/<tr>/,m=>m),so):ft;
+ const subject=(content.subject||content.headline||'').trim();let pre=(content.preheader||'').trim();
+ if(!pre){const f=bl.find(b=>b.type==='paragraph');if(f)pre=stripMarkup(f.text||'').slice(0,110)}
+ const doc=c.f('shell',{lang:c.lang,title:attr(subject),preheader:plain(pre)+'&zwnj;&nbsp;'.repeat(70),rows:hd+rows.join('')+fo});
+ return{html:doc,warnings:[...c.warnings,...notes],stats:c.stats}}
+
+/* ===== Desain otomatis lokal (tanpa AI/kunci): naskah -> dokumen, mengikuti parsing-naskah.md ===== */
+function autoParse(raw){
+ const T=raw.replace(/\r/g,'').trim();if(!T)throw new Error('Naskah kosong.');
+ let subject='',btn='',url='';const lines=[];
+ for(const l0 of T.split('\n')){const l=l0.trim(),m=/^(subjek|perihal|subject)\s*:\s*(.+)$/i.exec(l),b=/^(teks tombol|tombol|button)\s*:\s*(.+)$/i.exec(l),u=/^(link|url|tautan)\s*:\s*(\S+)\s*$/i.exec(l);
+  if(m&&!subject){subject=m[2].trim();continue}if(b){btn=b[2].trim();continue}if(u&&/^(https?:|mailto:|tel:)/i.test(u[2])){url=u[2];continue}lines.push(l)}
+ const LI=/^(?:\(?\d+[.)]|[-•*])\s+/,GRT=/^(yth|kepada|dear|halo|hai|hi|selamat)\b/i,hasBlank=/\n\s*\n/.test(T),paras=[];let cur=[];
+ const flush=()=>{if(cur.length)paras.push(cur);cur=[]};
+ for(const l of lines){if(!l){flush();continue}
+  if(cur.length){const p=cur[cur.length-1],isLi=LI.test(l),wasLi=LI.test(p),endT=/[.!?:;…)”"]$/.test(p);let brk;
+   if(isLi&&wasLi)brk=false;
+   else if(isLi!==wasLi)brk=isLi||endT||/^[A-Z0-9]/.test(l);
+   else brk=(!hasBlank&&endT)||(/[,:]$/.test(p)&&/^[A-Z]/.test(l)&&(GRT.test(p)||p.split(/\s+/).length<=8));
+   if(brk)flush()}
+  cur.push(l)}
+ flush();
+ for(let i=paras.length-1;i>0;i--){if(paras[i].every(l=>LI.test(l))&&paras[i-1].every(l=>LI.test(l))){paras[i-1].push(...paras[i]);paras.splice(i,1)}}
+ const blocks=[],CLOSE=/^(salam(?: hormat| hangat| sejahtera| sukses)?|hormat (?:kami|saya)|best regards|warm regards|kind regards|regards|sincerely|terima kasih)[,.!]?$/i;
+ const CT=l=>/@|https?:|www\.|^\+?\d[\d\s().-]{6,}$/.test(l),isOrg=l=>/\b(PT|CV|Yayasan|Universitas|Inc|Ltd|Studio|Tbk|Group|Consulting|Advisory|Capital)\b/.test(l)||/^[A-Z][a-z]+[A-Z]\w*$/.test(l)||(l===l.toUpperCase()&&/[A-Z]/.test(l));
+ let so=null,ci=-1;
+ for(let i=paras.length-1;i>=0;i--){if(CLOSE.test(paras[i][0])){if(paras.slice(i).flat().length<=7)ci=i;break}}
+ if(ci>=0){const a=paras.splice(ci).flat(),rest=a.slice(1),pp=[];so={type:'signoff',closing:a[0],contacts:[]};
+  for(const l of rest){if(CT(l))so.contacts.push(l);else pp.push(l)}
+  if(pp.length===1){isOrg(pp[0])?so.org=pp[0]:so.name=pp[0]}
+  else pp.forEach((l,i)=>{if(i===0)so.name=l;else if(!so.org&&isOrg(l))so.org=l;else if(!so.title)so.title=l;else if(!so.org)so.org=l});
+  if(!so.contacts.length)delete so.contacts}
+ const words=T.split(/\s+/).length,id=/\b(yang|dan|kami|bapak|ibu|untuk|dengan|atas)\b/i.test(T),lang=!id&&/\b(dear|regards|attached|please|thank you|the|and)\b/i.test(T)?'en':'id';
+ const BD=t=>t.replace(/(\d{1,2}(?:\s*(?:atau|dan|-|–|sampai)\s*\d{1,2})?\s+(?:Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember)(?:\s+\d{4})?|\d{1,3}\s*[–-]\s*\d{1,3}\s+menit)/gi,'**$1**');let hi=0;const HL=t=>t.replace(/(Rp\.?\s?\d[\d.,]*(?:\s(?:miliar|triliun|juta|ribu))?|US\$\s?\d[\d.,]*|\d+(?:[.,]\d+)?\s?%)/g,m=>hi++<4?`==${m}==`:m);
+ let first=true,iCta=-1;
+ const ctaI=paras.map((a,i)=>i>=paras.length-2&&i>0&&(/\?\s*$/.test(a[0])||/^(mohon|silakan|please|kindly)\b/i.test(a[0]))).lastIndexOf(true),isCta=(a,i)=>i===ctaI;
+ paras.forEach((a,i)=>{
+  if(first&&a.length===1&&a[0].split(/\s+/).length<=14&&/^(yth|kepada|dear|halo|hai|hi|selamat)\b/i.test(a[0])){const hl=a[0].replace(/\b(Bapak|Ibu|Bpk\.?|Sdr\.?|Saudara|Mr\.?|Ms\.?|Mrs\.?)\s+([A-Z][\w'.-]*(?:\s+[A-Z][\w'.-]*){0,3})/g,'$1 ==$2==');if(hl!==a[0]){blocks.push({type:'greeting',text:hl});first=false;return}const name=a[0].replace(/^(kepada\s+)?(yth\.?|dear|halo|hai|hi)\s*/i,'').replace(/^(bapak\/ibu|bapak|ibu|bpk\.?|sdr\.?|saudara|mr\.?|ms\.?|mrs\.?)\s+/i,'').replace(/[,:]\s*$/,'').trim();blocks.push({type:'greeting',text:a[0],...(name&&name!==a[0]?{name}:{})});first=false;return}
+  first=false;
+  if(/^(terlampir|lampiran\s*:?|attached|please find attached|bersama email ini)/i.test(a[0])){const t=a.join(' '),f=t.match(/[\w\-.]+\.(?:pdf|docx?|xlsx?|pptx?|csv|zip|png|jpe?g)\b/gi)||[];
+   const note=t.replace(/\(?\b[\w\-.]+\.(?:pdf|docx?|xlsx?|pptx?|csv|zip|png|jpe?g)\b\)?/gi,'').replace(/^(terlampir|lampiran\s*:?|attached|please find attached)\s*/i,'').replace(/\s+/g,' ').replace(/\s+([.,])/g,'$1').trim();
+   if(!f.length){const m=/^(?:terlampir|lampiran\s*:?|attached|please find attached)\s+(.+?)(?:\s+(sebagai|untuk|guna|agar|yang|as|for)\b\s*(.*?))?[.!]?$/i.exec(t.trim());if(m){blocks.push({type:'attachment',files:[m[1].trim()],note:m[2]?(m[2][0].toUpperCase()+m[2].slice(1)+' '+m[3]).trim().replace(/\.?$/,'.'):''});return}}const nt=note?note[0].toUpperCase()+note.slice(1):'';blocks.push({type:'attachment',files:f,note:nt.replace(/\.?$/,'.')==='.'?'':nt});return}
+  const num=a.map(l=>/^\(?(\d+)[.)]\s+(.+)$/.exec(l)),k=num.findIndex(Boolean);
+  if(k>=0&&num.filter(Boolean).length>=2){if(k>0)blocks.push({type:'paragraph',text:HL(a.slice(0,k).join(' '))});
+   const items=[];a.slice(k).forEach((l,j)=>{const m=num[k+j];if(m){const sp=/\s[-–—]\s|:\s/.exec(m[2]);items.push(sp?{title:m[2].slice(0,sp.index).trim(),text:m[2].slice(sp.index+sp[0].length).trim()}:{title:m[2].trim()})}else if(items.length){const x=items[items.length-1];x.text=((x.text||'')+' '+l).trim()}});
+   blocks.push({type:'steps',items});return}
+  if(a.every(l=>/^[-•*]\s+/.test(l))){blocks.push({type:'bullets',items:a.map(l=>l.replace(/^[-•*]\s+/,''))});return}
+  if(a.length===1&&a[0].split(/\s+/).length<=8&&!/[.!?,:;]$/.test(a[0])&&i<paras.length-1&&i>0){blocks.push({type:'heading',text:a[0]});return}
+  if(isCta(a,i)){iCta=blocks.length;const c={type:'cta',text:BD(a[0])};if(a.length>1)c.subtext=a.slice(1).join(' ');if(btn)c.button_text=btn;if(url)c.button_url=url;blocks.push(c);return}
+  blocks.push({type:'paragraph',text:HL(a.join(' '))})});
+ if(so)blocks.push(so);
+ const low=T.toLowerCase(),has=r=>r.test(low),nums=/rp\.?\s?\d|\d\s?%/.test(low);
+ const urgent=has(/segera|tenggat|batas waktu|wajib|mendesak|deadline|urgent|verifikasi|kepatuhan|paling lambat|sebelum tanggal/),
+  welcome=has(/selamat datang|welcome|bergabung|onboarding|komunitas|anggota baru/),
+  growth=has(/tumbuh|rekor|pencapaian|milestone|capaian|growth|meningkat/),
+  formal=has(/\byth\b|hormat kami|investor|laporan|ojk|direksi|pemegang saham|kuartal|dear sir/),
+  short=words<70||has(/tindak lanjut|follow.?up|rapat tadi|setelah rapat/);
+ let palet,layout,why;
+ if(urgent){palet='burgundy';layout='hero-gelap';why='Ada sinyal urgensi/tenggat, jadi dipilih palet burgundy dengan judul besar agar terbaca sekilas.'}
+ else if(welcome){palet='slate-mint';layout='banner-atas';why='Nadanya ramah/sambutan, cocok dengan Slate & Mint dan banner identitas di atas.'}
+ else if(short){palet='monokrom';layout='bersih';why='Naskah pendek/personal, jadi dipilih tampilan netral dan bersih tanpa hero.'}
+ else if(growth&&!formal){palet='emerald';layout='hero-gelap';why='Isinya tentang pencapaian/pertumbuhan, cocok dengan Emerald dan judul besar.'}
+ else if(formal){palet='navy';layout=nums?'hero-gelap':'banner-atas';why='Bahasanya formal'+(nums?' dan ada angka kinerja yang layak disorot, jadi Navy Corporate dengan judul besar.':', jadi Navy Corporate dengan banner identitas.')}
+ else{palet='monokrom';layout='bersih';why='Tidak ada sinyal nada yang kuat, jadi dipilih tampilan netral yang paling aman.'}
+ const EB=[[/dapat membantu|berdiskusi|proposal|penawaran/,'Proposal Kerja Sama'],[/investor|kuartal|pemegang saham/,'Pembaruan Investor'],[urgent,'Penting'],[welcome,'Selamat Datang'],[/undang/,'Undangan'],[/tindak lanjut|follow.?up/,'Tindak Lanjut']];
+ let eyebrow='';for(const[r,t]of EB){if(r===true||(r instanceof RegExp&&r.test(low))){eyebrow=t;break}}if(lang==='en')eyebrow='';
+ const para1=(blocks.find(b=>b.type==='paragraph')||{}).text||'';
+ if(!subject){const li=blocks.findIndex(b=>b.type==='steps'||b.type==='bullets'),lead=li>0&&blocks[li-1].type==='paragraph'&&/:\s*$/.test(blocks[li-1].text)?blocks[li-1].text:'';
+  const ss=stripMarkup(lead||para1).replace(/:\s*$/,'').split(/(?<=[.!?])\s+/);let f=((lead?ss[ss.length-1]:ss[0])||'Pesan').replace(/[.!?]$/,'');subject=f.length>60?f.slice(0,57).replace(/\s+\S*$/,'')+'…':f}
+ const headline=subject.replace(/^(re|fw|fwd)\s*:\s*/i,'');
+ return{lang,subject,preheader:'',brand:{name:(so&&so.org)||''},eyebrow,headline,subline:'',meta:'',footer_note:'',blocks,design:{palet,layout},alasan:why,deteksi:{jenis:eyebrow||'Pesan umum',nada:urgent?'mendesak':welcome?'ramah':formal?'formal':'netral',audiens:formal?'formal / eksternal':'umum'}}}
+
+/* ===== Pemeriksa kualitas & perbaikan aman (lokal, tanpa AI) ===== */
+const wc=t=>(String(t||'').trim().match(/\S+/g)||[]).length;
+function textRefs(doc){const r=[],P=(o,k,l)=>{if(typeof o[k]==='string'&&o[k])r.push({o,k,l})};
+ doc.blocks.forEach(b=>{const l=BT[b.type]||b.type;['text','subtext'].forEach(k=>P(b,k,l));(b.items||[]).forEach((it,i)=>{if(typeof it==='string')r.push({o:b.items,k:i,l});else{P(it,'title',l);P(it,'text',l)}})});return r}
+function fixText(t){const keep=/^(https?:|www\.|[\w.+-]+@)/i;let x=t.replace(/[ \t]{2,}/g,' ').replace(/[ \t]+([,.;:!?])(?=\s|$)/g,'$1').replace(/!{2,}/g,'!').replace(/\?{2,}/g,'?').replace(/([^.\s])\.\.(?!\.)/g,'$1.').replace(/(\w{3,}[.!?])([ \t]+)([a-z])/g,(m,a,b,c)=>a+b+c.toUpperCase());
+ return keep.test(x.trim())?x:x.replace(/^(\s*)([a-z])/,(m,a,c)=>a+c.toUpperCase())}
+function autoFix(doc){const notes=[];let n=0;textRefs(doc).forEach(({o,k})=>{const v=fixText(o[k]);if(v!==o[k]){o[k]=v;n++}});
+ if(n)notes.push(`Merapikan spasi, tanda baca, dan huruf kapital di ${n} bagian teks.`);
+ let sp=0;for(let i=0;i<doc.blocks.length;i++){const b=doc.blocks[i];if(b.type!=='paragraph'||wc(b.text)<=90)continue;const ss=b.text.split(/(?<=[.!?])\s+/);if(ss.length<3)continue;
+  let acc=0,cut=1,half=wc(b.text)/2;for(let j=0;j<ss.length-1;j++){acc+=wc(ss[j]);cut=j+1;if(acc>=half)break}
+  const nb={...b,id:undefined,text:ss.slice(cut).join(' ')};b.text=ss.slice(0,cut).join(' ');doc.blocks.splice(i+1,0,nb);sp++;i++}
+ if(sp)notes.push(`Memecah ${sp} paragraf panjang (>90 kata) di batas kalimat agar mudah dibaca.`);
+ doc.blocks.forEach(b=>{if(!b.id)b.id=nid()});
+ const sj=(doc.subject||'').trim();if(sj&&sj!==doc.subject){doc.subject=sj}
+ return notes}
+function analyze(doc){const it=[],add=(lv,t)=>it.push({lv,t}),B=doc.blocks,all=textRefs(doc).map(r=>String(r.o[r.k])),full=all.join(' \n '),words=wc(stripMarkup(full));
+ const sj=(doc.subject||'').trim(),formal=/\b(yth|hormat kami|dear sir|bapak|ibu)\b/i.test(full);
+ if(!sj)add('bad','Subjek belum ada: subjek yang jelas menentukan email dibuka atau tidak.');
+ else{if(sj.length>60)add('warn',`Subjek ${sj.length} karakter; ideal ≤ 60 agar tidak terpotong di kotak masuk.`);if(/!|\b[A-Z]{5,}\b/.test(sj)||/gratis|promo|menang|klik sekarang|100%|hadiah/i.test(sj))add('warn','Subjek berpotensi terbaca spam (tanda seru, huruf kapital semua, atau kata promosi).')}
+ if(!(doc.preheader||'').trim())add('info','Preheader kosong; teks awal paragraf pertama dipakai di pratinjau kotak masuk. Isi sendiri agar lebih tajam.');
+ if(words>=40&&!B.some(b=>b.type==='greeting'))add('warn','Belum ada salam pembuka; email profesional diawali sapaan ke penerima.');
+ if(words>=40&&!B.some(b=>b.type==='signoff'))add('warn','Belum ada penutup dan tanda tangan (nama, jabatan, organisasi).');
+ const cta=B.find(b=>b.type==='cta');
+ if(!cta&&words>=60)add('warn','Belum ada ajakan tindakan (CTA) yang jelas: apa yang Anda harapkan dilakukan penerima?');
+ if(cta&&!(cta.button_text&&cta.button_url))add('info','CTA belum punya tombol (butuh teks tombol dan link); tanpa tombol hanya berupa kalimat.');
+ const links=full.match(/https?:\/\/[^\s)\]]+/g)||[];if(links.some(u=>/example\.com|contoh\.(com|id)\/?$|localhost|^https?:\/\/#/i.test(u))||(cta&&/example\.com|#$/.test(cta.button_url||'')))add('bad','Ada link placeholder (mis. example.com). Ganti dengan link asli sebelum mengirim.');
+ const longP=B.filter(b=>b.type==='paragraph'&&wc(stripMarkup(b.text))>90).length;if(longP)add('warn',`${longP} paragraf terlalu panjang (>90 kata); pecah agar nyaman dibaca di ponsel (tombol Perbaiki otomatis).`);
+ const longS=all.flatMap(t=>stripMarkup(t).split(/(?<=[.!?])\s+/)).filter(x=>wc(x)>35).length;if(longS)add('warn',`${longS} kalimat sangat panjang (>35 kata); pertimbangkan dipersingkat.`);
+ if(words>350)add('info',`Email cukup panjang (${words} kata); pastikan poin utama ada di paragraf awal.`);
+ const ex=(full.match(/!/g)||[]).length;if(ex>2)add('warn',`Terlalu banyak tanda seru (${ex}); kurangi agar nada tetap profesional.`);
+ const caps=(stripMarkup(full).match(/\b[A-Z]{4,}\b/g)||[]).filter(w=>!/^(OJK|PDF|DOCX|XLSX|PPTX|NPWP|IDR|USD|CSV|HTTP|HTTPS|TBK)$/.test(w));if(caps.length>=3)add('warn','Banyak kata KAPITAL SEMUA; terbaca seperti berteriak.');
+ const inf=full.match(/\b(gak|nggak|ngga|ga|gue|lo|lu|bro|sis|thx|makasih|tks|plis|aja|banget|udah|dong|kok)\b/gi);if(inf&&formal)add('warn','Ada kata tidak baku/santai ('+[...new Set(inf.map(x=>x.toLowerCase()))].slice(0,5).join(', ')+') di email yang nadanya formal; gunakan padanan baku (Poles dengan AI).');
+ if(/[ \t]{2,}|\s[,.;:!?]\s|!{2,}|\?{2,}/.test(full))add('info','Ada spasi ganda/tanda baca berlebih; bisa dirapikan otomatis.');
+ if(all.some(t=>/(^|[.!?]\s+)[a-z]{3,}/.test(stripMarkup(t).replace(/^\W+/,'').replace(/(https?:\/\/\S+|\S+@\S+)/g,''))))add('info','Ada kalimat yang diawali huruf kecil; bisa dirapikan otomatis.');
+ if(/\{\{[^}]+\}\}/.test(full))add('info','Ada variabel {{…}}: pastikan terisi di template/EmailJS agar tidak terkirim mentah.');
+ if(/\d/.test(stripMarkup(full))&&/(Rp|%|miliar|juta)/.test(full)&&!B.some(b=>b.type==='stats')&&!/==/.test(full))add('info','Ada angka penting yang belum disorot; tambahkan blok Sorotan angka atau ==angka==.');
+ try{render(doc,doc.design.palet,doc.design.layout,doc.design.accent).warnings.forEach(w=>add('warn',w))}catch(e){add('bad','Galat render: '+e.message)}
+ if(!it.some(x=>x.lv==='bad'||x.lv==='warn'))add('ok','Tidak ada masalah besar yang terdeteksi. Tetap baca ulang & kirim email uji.');
+ const skor=Math.max(0,100-it.filter(x=>x.lv==='bad').length*15-it.filter(x=>x.lv==='warn').length*6-it.filter(x=>x.lv==='info').length*2);return{skor,items:it}}
+if(typeof module!=='undefined')module.exports={render,SAMPLE,DESIGN,autoParse,analyze,autoFix,fixText};
+
+/* ===== Editor ===== */
+const $=id=>document.getElementById(id);
+const LS={get:k=>{try{return localStorage.getItem('dea:'+k)||''}catch(e){return''}},set:(k,v)=>{try{localStorage.setItem('dea:'+k,v)}catch(e){}},del:k=>{try{localStorage.removeItem('dea:'+k)}catch(e){}}};
+const BT={greeting:'Salam',paragraph:'Paragraf',heading:'Subjudul',bullets:'Butir',stats:'Sorotan angka',steps:'Langkah',callout:'Catatan',cta:'CTA',attachment:'Lampiran',divider:'Pemisah',spacer:'Spasi',signoff:'Tanda tangan'};
+const NEW={paragraph:{text:'Teks baru.'},heading:{text:'Subjudul'},bullets:{items:['Butir pertama']},stats:{items:[{value:'0',label:'Label'}]},steps:{items:[{title:'Judul',text:'Deskripsi'}]},callout:{variant:'info',title:'Catatan',text:'Isi catatan.'},cta:{text:'Ajakan penutup?',button_text:'',button_url:''},attachment:{files:['berkas.pdf'],note:''},divider:{},spacer:{height:16},signoff:{closing:'Hormat kami,',name:'',title:'',org:''}};
+/* tipe field: t=teks, a=area, l=baris (array string), r=baris tabel dengan pemisah " | " */
+const F={greeting:[['text','Teks','a'],['name','Nama yang ditonjolkan']],paragraph:[['text','Teks','a']],heading:[['text','Teks']],bullets:[['items','Butir (satu per baris)','l']],
+ stats:[['items','Angka: nilai | label | up/down/flat | teks tren','r',['value','label','trend','trend_text']]],steps:[['items','Langkah: judul | deskripsi','r',['title','text']]],
+ callout:[['variant','Jenis (info / warning)'],['title','Judul'],['text','Teks','a']],cta:[['text','Teks ajakan','a'],['subtext','Teks pendukung'],['button_text','Teks tombol'],['button_url','Link tombol (https/mailto/tel)'],['button_width','Panjang tombol: kosong = otomatis, full = selebar kotak, atau angka px (100–520)'],['button_height','Tinggi tombol (px, 32–96; bawaan 48)'],['radius','Radius tombol (px)']],
+ attachment:[['files','Nama berkas (satu per baris)','l'],['note','Catatan']],spacer:[['height','Tinggi (px)']],divider:[],
+ signoff:[['closing','Penutup'],['name','Nama'],['title','Jabatan'],['org','Organisasi'],['contacts','Kontak (satu per baris)','l']]};
+const DOCF=[['subject','Subjek'],['preheader','Preheader'],['eyebrow','Label kategori (eyebrow)'],['headline','Judul header'],['subline','Subjudul'],['meta','Teks kecil kanan atas'],['footer_note','Catatan kaki','a']];
+let S={doc:null,sel:null,hist:[],at:-1,mobile:false},uid=0,snapT=0,rT=0;
+const nid=()=>'b'+(++uid);
+const clone=o=>JSON.parse(JSON.stringify(o));
+function el(t,a={},k=[]){const e=document.createElement(t);for(const[n,v]of Object.entries(a)){if(n==='text')e.textContent=v;else if(n.startsWith('on'))e.addEventListener(n.slice(2),v);else e.setAttribute(n,v)}[].concat(k).forEach(x=>x&&e.append(x));return e}
+function load(d){d=clone(d);d.blocks.forEach(b=>b.id=b.id||nid());d.design=d.design||{palet:'navy',layout:'hero-gelap'};return d}
+function snap(now){clearTimeout(snapT);const go=()=>{const j=JSON.stringify(S.doc);if(S.hist[S.at]===j)return;S.hist=S.hist.slice(0,S.at+1);S.hist.push(j);if(S.hist.length>100)S.hist.shift();S.at=S.hist.length-1;LS.set('doc',j)};now?go():snapT=setTimeout(go,400)}
+function restore(i){if(i<0||i>=S.hist.length)return;S.at=i;S.doc=JSON.parse(S.hist[i]);if(!S.doc.blocks.some(b=>b.id===S.sel))S.sel=null;draw()}
+function changed(now){snap(now);clearTimeout(rT);rT=setTimeout(preview,120)}
+function cur(){return S.doc.blocks.find(b=>b.id===S.sel)}
+function drawList(){const ul=$('list');ul.replaceChildren();const bl=S.doc.blocks;
+ bl.forEach((b,i)=>{const sn=(b.text||b.title||b.name||(b.items&&(b.items[0]?.title||b.items[0]?.value||b.items[0]))||'').toString().slice(0,30);
+  const li=el('li',{class:'blk'+(b.id===S.sel?' on':''),draggable:'true',tabindex:'0'},[el('span',{},[document.createTextNode(BT[b.type]||b.type+' '),el('small',{text:sn})]),
+   el('button',{title:'Naik','aria-label':'Naik',text:'↑',onclick:e=>{e.stopPropagation();mv(i,-1)}}),el('button',{title:'Turun','aria-label':'Turun',text:'↓',onclick:e=>{e.stopPropagation();mv(i,1)}}),
+   el('button',{title:'Duplikat','aria-label':'Duplikat',text:'⧉',onclick:e=>{e.stopPropagation();const n=clone(b);n.id=nid();bl.splice(i+1,0,n);S.sel=n.id;draw();changed(true)}}),
+   el('button',{title:'Hapus','aria-label':'Hapus',text:'✕',onclick:e=>{e.stopPropagation();bl.splice(i,1);if(S.sel===b.id)S.sel=null;draw();changed(true)}})]);
+  li.onclick=()=>{S.sel=b.id;draw()};li.onkeydown=e=>{if(e.key==='Enter')li.click()};
+  li.ondragstart=e=>e.dataTransfer.setData('text/plain',String(i));li.ondragover=e=>e.preventDefault();
+  li.ondrop=e=>{e.preventDefault();const f=+e.dataTransfer.getData('text/plain');if(f===i)return;bl.splice(i,0,bl.splice(f,1)[0]);draw();changed(true)};ul.append(li)})}
+function mv(i,d){const bl=S.doc.blocks,j=i+d;if(j<0||j>=bl.length)return;[bl[i],bl[j]]=[bl[j],bl[i]];draw();changed(true)}
+function wrap(ta,o,cl){const a=ta.selectionStart,e=ta.selectionEnd,sel=ta.value.slice(a,e)||'teks';ta.setRangeText(o+sel+cl,a,e,'select');ta.focus();ta.dispatchEvent(new Event('input'))}
+function fmtBar(ta){const nb=(t,ti,fn)=>el('button',{type:'button',title:ti,'aria-label':ti,text:t,style:'padding:2px 8px',onmousedown:e=>e.preventDefault(),onclick:fn});
+ const col=el('input',{type:'color',value:'#c0392b',title:'Warna teks terpilih','aria-label':'Warna teks terpilih',style:'width:32px;height:28px;padding:0'});col.onchange=()=>wrap(ta,`{c:${col.value}|`,'}');
+ const sz=el('select',{title:'Ukuran teks terpilih','aria-label':'Ukuran teks terpilih',style:'width:auto'},[el('option',{value:'',text:'Ukuran'}),...[10,12,14,16,18,20,24,28,32,40,48].map(n=>el('option',{value:n,text:n}))]);sz.onchange=()=>{if(sz.value)wrap(ta,`{s:${sz.value}|`,'}');sz.value=''};
+ const fo=el('select',{title:'Font teks terpilih','aria-label':'Font teks terpilih',style:'width:auto'},[el('option',{value:'',text:'Font'}),...Object.keys(FONTS).map(n=>el('option',{value:n,text:n}))]);fo.onchange=()=>{if(fo.value)wrap(ta,`{f:${fo.value}|`,'}');fo.value=''};
+ return el('div',{style:'display:flex;flex-wrap:wrap;gap:4px;margin:4px 0;align-items:center'},[nb('B','Tebal',()=>wrap(ta,'**','**')),nb('I','Miring',()=>wrap(ta,'^^','^^')),nb('U','Garis bawah',()=>wrap(ta,'__','__')),nb('🖍','Sorot angka (warna aksen)',()=>wrap(ta,'==','==')),nb('🔗','Tautan',()=>{const u=prompt('URL (https://, mailto:, tel:)');if(u&&/^(https?:\/\/|mailto:|tel:)/i.test(u))wrap(ta,'[',`](${u})`)}),col,sz,fo,
+  nb('Tx','Hapus format pada teks terpilih',()=>{const a=ta.selectionStart,e=ta.selectionEnd;let x=ta.value.slice(a,e);for(let i=0;i<5;i++)x=x.replace(/\{[csf]:[^|{}]+\|([^{}]+)\}/g,'$1');x=x.replace(/\*\*|\^\^|__|==/g,'');ta.setRangeText(x,a,e,'select');ta.dispatchEvent(new Event('input'))})])}
+function styleUi(b){const st=b.style||(b.style={}),box=el('div',{style:'margin-top:14px;padding-top:8px;border-top:1px solid var(--bd)'},[el('h4',{text:'Gaya teks blok',style:'margin:0 0 4px'}),el('p',{class:'note',text:'Berlaku untuk seluruh teks di blok ini. Untuk sebagian teks, sorot teksnya lalu pakai bilah format di atas kotak teks.'})]);
+ const set=(k,v)=>{if(v===''||v===false||v==null||(typeof v==='number'&&isNaN(v)))delete st[k];else st[k]=v;if(!Object.keys(st).length)delete b.style;changed()};
+ const sel=(k,lab,opts)=>{const s=el('select',{id:'s_'+k},opts.map(([v,t])=>el('option',{value:v,text:t})));s.value=st[k]||'';s.onchange=()=>set(k,s.value);return[el('label',{for:'s_'+k,text:lab}),s]};
+ const num=(k,lab,mn,mx)=>{const i=el('input',{id:'s_'+k,type:'number',min:mn,max:mx,placeholder:'bawaan'});i.value=st[k]??'';i.oninput=()=>set(k,i.value===''?'':+i.value);return[el('label',{for:'s_'+k,text:lab}),i]};
+ const clr=(k,lab)=>{const i=el('input',{id:'s_'+k,type:'color',style:'height:34px;padding:2px'}),r=el('button',{type:'button',text:'Bawaan'});i.value=st[k]||'#000000';i.oninput=()=>set(k,i.value.toUpperCase());r.onclick=()=>{i.value='#000000';set(k,'')};return[el('label',{for:'s_'+k,text:lab}),el('div',{class:'row'},[i,r])]};
+ const tg=(k,t,ti,css)=>{const x=el('button',{type:'button',title:ti,'aria-label':ti,'aria-pressed':String(!!st[k]),text:t,style:css+';min-width:38px'});x.className=st[k]?'p':'';x.onclick=()=>{set(k,!st[k]);x.className=st[k]?'p':'';x.setAttribute('aria-pressed',String(!!st[k]))};return x};
+ box.append(...sel('fontFamily','Font',[['','Bawaan'],...Object.keys(FONTS).map(n=>[n,n])]),...num('fontSize','Ukuran teks (px)',10,48),
+  el('label',{text:'Gaya'}),el('div',{class:'row'},[tg('bold','B','Tebal','font-weight:bold'),tg('italic','I','Miring','font-style:italic'),tg('underline','U','Garis bawah','text-decoration:underline')]),
+  ...clr('color','Warna teks'),...sel('align','Rata teks',[['','Bawaan'],['left','Kiri'],['center','Tengah'],['right','Kanan']]),...num('padTop','Jarak atas (px)',0,120),...num('padBottom','Jarak bawah (px)',0,120),...clr('bg','Warna latar blok'));
+ return box}
+function field(obj,[k,lab,ty,cols]){const id='f_'+k;let v=obj[k],inp;
+ if(ty==='l')v=(v||[]).join('\n');else if(ty==='r')v=(v||[]).map(o=>cols.map(c=>o[c]||'').join(' | ')).join('\n');else v=v??'';
+ inp=(ty==='a'||ty==='l'||ty==='r')?el('textarea',{id}):el('input',{id,type:'text'});inp.value=v;
+ inp.oninput=()=>{const x=inp.value;if(ty==='l')obj[k]=x.split('\n').map(s=>s.trim()).filter(Boolean);
+  else if(ty==='r')obj[k]=x.split('\n').filter(s=>s.trim()).map(s=>{const p=s.split('|').map(q=>q.trim()),o={};cols.forEach((c,i)=>{if(p[i])o[c]=p[i]});return o});
+  else obj[k]=(k==='radius'||k==='height')&&x!==''&&!isNaN(x)?+x:x;changed()};
+ return inp.tagName==='TEXTAREA'?[el('label',{for:id,text:lab}),fmtBar(inp),inp]:[el('label',{for:id,text:lab}),inp]}
+function drawPanel(){const p=$('panel');p.replaceChildren();const b=cur();
+ if(!b){p.append(el('h3',{text:'Dokumen & header'}),...DOCF.flatMap(f=>field(S.doc,f)),...['name','logo_url','logo_alt'].flatMap(k=>field(S.doc.brand||(S.doc.brand={}),[k,{name:'Nama organisasi',logo_url:'URL logo (https publik)',logo_alt:'Alt logo'}[k]])),
+  el('label',{for:'acc',text:'Warna brand (hex, opsional)'}));const a=el('input',{id:'acc',type:'text',placeholder:'#1E4E8C'});a.value=S.doc.design.accent||'';
+  a.oninput=()=>{const v=a.value.trim();if(!v)delete S.doc.design.accent;else{try{S.doc.design.accent=normHex(v)}catch(e){return}}changed()};p.append(a);return}
+ p.append(el('h3',{text:BT[b.type]||b.type}),...(F[b.type]||[]).flatMap(f=>field(b,f)));
+ if(!(F[b.type]||[]).length)p.append(el('p',{class:'note',text:'Blok ini tidak punya pengaturan.'}));
+ if(STY_BASE[b.type])p.append(styleUi(b));
+ p.append(el('p',{class:'note',text:'Markup: **tebal**, ^^miring^^, __garis bawah__, ==sorot==, {c:#FF0000|warna}, {s:20|ukuran}, {f:Georgia|font}, [label](https://…).'}),el('button',{text:'Lihat pengaturan dokumen',onclick:()=>{S.sel=null;draw()}}))}
+function html(opts){const d=S.doc;return render(d,d.design.palet,d.design.layout,d.design.accent,opts)}
+function preview(){const f=$('pv');let r;try{r=html({preview:true})}catch(e){$('warns').textContent='Galat: '+e.message;return}
+ $('warns').replaceChildren(...r.warnings.map(w=>el('div',{class:'warn',text:w})));
+ const y=f.contentWindow?f.contentWindow.scrollY:0,css=`<style>[data-bid]{cursor:pointer}[data-bid]:hover{outline:2px solid #4c8dff;outline-offset:-2px}${S.sel?`[data-bid="${S.sel}"]{outline:3px solid #1e4e8c;outline-offset:-3px}`:''}</style>`;
+ f.onload=()=>{f.contentWindow.scrollTo(0,y);f.contentDocument.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-bid]');e.preventDefault();if(t){S.sel=t.getAttribute('data-bid');drawList();drawPanel();preview()}else{S.sel=null;drawList();drawPanel()}})};
+ f.srcdoc=r.html.replace('</head>',css+'</head>')}
+function draw(){const d=S.doc.design;$('palet').value=d.palet;$('layout').value=d.layout;drawList();drawPanel();preview();$('pv').classList.toggle('m',S.mobile)}
+/* ===== Keluaran ===== */
+const clean=()=>html({}).html;
+async function copyHtml(){const h=clean();try{await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([h],{type:'text/html'}),'text/plain':new Blob([h],{type:'text/plain'})})]);return true}catch(e){try{await navigator.clipboard.writeText(h);return true}catch(_){alert('Gagal menyalin. Pakai Unduh .html.');return false}}}
+/* ===== AI ===== */
+const PROV={openai:['OpenAI','gpt-4.1'],gemini:['Gemini','gemini-2.5-flash'],deepseek:['DeepSeek','deepseek-chat'],grok:['Grok (xAI)','grok-4']};
+const OAI={openai:['https://api.openai.com/v1/chat/completions',1],deepseek:['https://api.deepseek.com/chat/completions',0],grok:['https://api.x.ai/v1/chat/completions',0]};
+const SYS=`Kamu desainer email. Ubah naskah email menjadi JSON content.json. SETIA pada naskah: jangan mengubah/menambah fakta, angka, nama, link, atau nada. Keluarkan HANYA JSON (tanpa markdown) dengan bentuk:
+{"lang":"id|en","subject":"","preheader":"","brand":{"name":""},"eyebrow":"","headline":"","subline":"","meta":"","footer_note":"","palet":"navy|slate-mint|emerald|burgundy|monokrom","layout":"hero-gelap|banner-atas|bersih","alasan":"2-4 kalimat","blocks":[...]}
+Tipe blok: greeting{text,name}, paragraph{text}, heading{text}, bullets{items[]}, stats{items[{value,label,trend(up|down|flat),trend_text}]} (maks 3, hanya angka yang menentukan, tulis juga ==angka== di paragraf sumbernya), steps{items[{title,text}]} untuk poin bernomor, callout{variant,title,text}, cta{text,subtext,button_text,button_url} (tombol hanya jika teks DAN link ada di naskah), attachment{files[],note}, divider, spacer{height}, signoff{closing,name,title,org,contacts[]} (terakhir). Markup teks: **tebal**, ==sorot==, [label](https://...). Subjek bila tak ada: <=60 karakter. Jangan mengarang URL. Pertahankan placeholder seperti {{nama}}. Palet: navy formal/investor, slate-mint ramah, emerald pencapaian, burgundy urgent, monokrom netral. Layout: hero-gelap berita utama, banner-atas surat resmi, bersih pendek/personal.`;
+async function callAI(prompt,sy=SYS){const pv=(PROV[LS.get('ai:provider')]?LS.get('ai:provider'):'openai'),key=LS.get(`ai:${pv}:key`),model=LS.get(`ai:${pv}:model`)||PROV[pv][1];if(!key)throw new Error('Isi kunci API di Pengaturan.');
+ let r,j;
+  if(OAI[pv]){const[u,js]=OAI[pv];r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify({model,...(js?{response_format:{type:'json_object'}}:{}),messages:[{role:'system',content:sy},{role:'user',content:prompt}]})});j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error?.message||r.status);return j.choices[0].message.content}
+ r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({systemInstruction:{parts:[{text:sy}]},contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json'}})});j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);return j.candidates[0].content.parts.map(x=>x.text||'').join('')}
+function applyDoc(o,msg){if(!o||!Array.isArray(o.blocks)||!o.blocks.length)throw new Error('Hasil tidak berisi blok.');o.blocks.forEach(b=>{if(!H[b.type])throw new Error('Tipe blok tidak dikenal: '+b.type)});
+ const dz=o.design||{},pa=DESIGN.palet[dz.palet||o.palet]?(dz.palet||o.palet):S.doc.design.palet,la=DESIGN.layout[dz.layout||o.layout]?(dz.layout||o.layout):S.doc.design.layout,why=o.alasan;
+ const ex={deteksi:o.deteksi,perubahan:o.perubahan,saran:o.saran,skor:o.skor,alasan:why},nd={...o,design:{palet:pa,layout:la}};delete nd.deteksi;delete nd.perubahan;delete nd.saran;delete nd.skor;if(dz.accent){try{nd.design.accent=normHex(dz.accent)}catch(e){}}delete nd.palet;delete nd.layout;delete nd.alasan;
+ const old=S.doc;S.doc=load(nd);try{html({})}catch(e){S.doc=old;throw e}S.sel=null;draw();changed(true);return ex}
+const hasKey=()=>!!LS.get(`ai:${(PROV[LS.get('ai:provider')]?LS.get('ai:provider'):'openai')}:key`);
+const SYSP=SYS+`
+MODE PROFESIONAL (poles otomatis). Peranmu editor/copywriter email senior. Langkah: (1) DETEKSI jenis email, audiens, nada, tujuan. (2) Perbaiki ke standar profesional: ejaan baku (PUEBI/EYD) dan tata bahasa, tanda baca, huruf kapital, kalimat ringkas dan jelas, hilangkan basa-basi/pengulangan, nada hormat dan konsisten sesuai audiens (gunakan "Anda"/"Bapak/Ibu" sesuai konteks), subjek jelas ≤60 karakter, preheader menambah informasi baru (≤110 karakter), pecah paragraf panjang, ubah poin berurutan menjadi blok steps, sorot angka yang menentukan, ajakan tindakan (cta) jelas satu per email. (3) ATURAN KERAS: jangan mengubah atau menambah fakta, angka, tanggal, nama, jabatan, link, janji, harga, atau komitmen; jangan mengarang URL; pertahankan placeholder {{...}}; pertahankan bahasa naskah. Bila ada informasi penting yang hilang (tenggat, link, kontak), JANGAN diisi sendiri: masukkan ke "saran". Input boleh berupa naskah mentah atau dokumen JSON; keluarkan dokumen JSON lengkap. Tambahkan field: "deteksi":{"jenis":"","audiens":"","nada":"","tujuan":""}, "perubahan":["maks 8 butir: apa yang diubah dan kenapa, sebut kata/kalimat penting yang diubah"], "saran":["hal yang perlu dilengkapi/diputuskan pengguna"], "skor":0-100 (kualitas email hasil akhir).`;
+const icon={bad:'⛔',warn:'⚠️',info:'ℹ️',ok:'✅'};
+function showReport(r){if(r)S.rep=r;const R=S.rep||{},b=$('qBody');b.replaceChildren();const a=analyze(S.doc),L=(arr,fn)=>el('ul',{style:'margin:4px 0 10px;padding-left:18px;list-style:disc'},arr.map(x=>el('li',{style:'margin:3px 0',text:fn(x)})));
+ b.append(el('p',{style:'font-size:20px;margin:0'},[el('b',{text:`Skor kualitas: ${a.skor}/100`}),document.createTextNode(R.skor?`  (penilaian AI: ${R.skor}/100)`:'')]));
+ if(R.how)b.append(el('p',{class:'note',text:'Dibuat oleh: '+R.how+(R.alasan?` — ${DESIGN.palet[S.doc.design.palet].nama} + ${DESIGN.layout[S.doc.design.layout].nama}. ${R.alasan}`:'')}));
+ const d=R.deteksi;if(d)b.append(el('h4',{text:'Terdeteksi',style:'margin:10px 0 2px'}),L(Object.entries(d).filter(([k,v])=>v),([k,v])=>`${k[0].toUpperCase()+k.slice(1)}: ${v}`));
+ if(R.perubahan&&R.perubahan.length)b.append(el('h4',{text:'Yang diubah otomatis (periksa!)',style:'margin:10px 0 2px'}),L(R.perubahan,x=>x));
+ b.append(el('h4',{text:'Pemeriksaan email profesional',style:'margin:10px 0 2px'}),L(a.items,x=>`${icon[x.lv]} ${x.t}`));
+ if(R.saran&&R.saran.length)b.append(el('h4',{text:'Saran / perlu Anda lengkapi',style:'margin:10px 0 2px'}),L(R.saran,x=>x));
+ b.append(el('p',{class:'note',text:'Periksa ulang semua angka, nama, dan link. Semua perubahan bisa di-undo (Ctrl/Cmd+Z). Kirim email uji ke diri sendiri dulu.'}));
+ if(!$('dQ').open)$('dQ').showModal()}
+async function runAi(mode){const m=$('aiMsg'),t=$('aiText').value.trim(),poles=$('aiMode').value==='poles';if(!t){m.textContent='Tempel naskah dulu.';return}
+ try{let o,how;
+  if(mode==='ai'){m.textContent=poles?'AI mendeteksi & memoles email…':'AI sedang mendesain…';const raw=(await callAI('Naskah:\n\n'+t,poles?SYSP:SYS)).replace(/^\s*```(?:json)?|```\s*$/g,'').trim();o=JSON.parse(raw);how='AI'+(poles?' (deteksi + poles profesional)':' (desain saja)')}
+  else{o=autoParse(t);how='Otomatis tanpa AI'+(poles?' (rapikan teks + desain)':' (desain saja)');if(poles){const n=autoFix(o);o.perubahan=n.length?n:['Teks sudah rapi; tidak ada yang diubah.'];o.saran=['Untuk memoles kalimat/bahasa (baku, nada, ringkas), gunakan ✨ Poles dengan AI.']}}
+  const ex=applyDoc(o);ex.how=how;$('dAi').close();showReport(ex)}
+ catch(e){m.textContent='Gagal: '+(e instanceof SyntaxError?'jawaban AI bukan JSON valid, coba lagi.':e.message)}}
+async function polishNow(){const b=$('qAi');if(!hasKey()){alert('Poles dengan AI butuh kunci API (⚙ Pengaturan). Tanpa kunci, pakai Perbaiki otomatis.');return}
+ b.disabled=true;b.textContent='AI memoles…';try{const cur=JSON.stringify(S.doc,(k,v)=>k==='id'?undefined:v),raw=(await callAI('Dokumen saat ini:\n'+cur+'\n\nPoles agar profesional sesuai aturan.',SYSP)).replace(/^\s*```(?:json)?|```\s*$/g,'').trim(),ex=applyDoc(JSON.parse(raw));ex.how='AI (poles profesional)';showReport(ex)}
+ catch(e){alert('Gagal: '+(e instanceof SyntaxError?'jawaban AI bukan JSON valid, coba lagi.':e.message))}b.disabled=false;b.textContent='✨ Poles dengan AI'}
+function fixNow(){const n=autoFix(S.doc);if(n.length){draw();changed(true)}showReport({how:'Perbaikan otomatis (aman)',perubahan:n.length?n:['Tidak ada yang perlu dirapikan.']})}
+const SYS2=SYS+`
+MODE EDIT: kamu menerima dokumen JSON saat ini dan sebuah perintah. Ubah SEMINIMAL mungkin sesuai perintah dan kembalikan dokumen LENGKAP dalam skema yang sama, dengan "design":{"palet","layout","accent":"#RRGGBB opsional"} sebagai ganti palet/layout. Jangan mengubah fakta, angka, nama, atau link kecuali diminta. Blok teks (greeting, paragraph, heading, bullets, steps, callout, cta, attachment) boleh punya "style":{"fontSize":10-48,"fontFamily":"Arial|Georgia|Times New Roman|Verdana|Tahoma|Trebuchet MS|Courier New","bold":true,"italic":true,"underline":true,"color":"#RRGGBB","align":"left|center|right","padTop":0-120,"padBottom":0-120,"bg":"#RRGGBB"}. CTA boleh "button_width":"full"|angka px(100-520), "button_height":32-96, "radius":angka. Markup teks tambahan: ^^miring^^, __garis bawah__, {c:#RRGGBB|teks}, {s:px|teks}, {f:Font|teks}. Pastikan kontras teks cukup.`;
+async function runCmd(){const i=$('cmdIn'),c=i.value.trim();if(!c)return;const b=$('cmdGo');b.disabled=true;b.textContent='Memproses…';
+ try{if(!hasKey())throw new Error('Perintah AI butuh kunci API (⚙ Pengaturan).');
+  const cur=JSON.stringify(S.doc,(k,v)=>k==='id'?undefined:v),raw=(await callAI('Dokumen saat ini:\n'+cur+'\n\nPerintah: '+c,SYS2)).replace(/^\s*```(?:json)?|```\s*$/g,'').trim();
+  applyDoc(JSON.parse(raw));i.value=''}
+ catch(e){alert('Gagal: '+(e instanceof SyntaxError?'jawaban AI bukan JSON valid, coba lagi.':e.message))}
+ b.disabled=false;b.textContent='Terapkan'}
+/* ===== Pengaturan & kirim ===== */
+function drawSettings(){const b=$('setBody');b.replaceChildren();const pv=(PROV[LS.get('ai:provider')]?LS.get('ai:provider'):'openai');
+ for(const k of Object.keys(PROV)){const rd=el('input',{type:'radio',name:'prov',id:'r_'+k,style:'width:auto'});rd.checked=pv===k;rd.onchange=()=>LS.set('ai:provider',k);
+  const key=el('input',{type:'password',id:'k_'+k,autocomplete:'off'}),mod=el('input',{type:'text',id:'m_'+k});key.value=LS.get(`ai:${k}:key`);mod.value=LS.get(`ai:${k}:model`)||PROV[k][1];
+  key.oninput=()=>LS.set(`ai:${k}:key`,key.value.trim());mod.oninput=()=>LS.set(`ai:${k}:model`,mod.value.trim());
+  const sh=el('button',{type:'button',text:'Tampil',onclick:()=>{key.type=key.type==='password'?'text':'password'}});
+  b.append(el('label',{for:'r_'+k},[rd,document.createTextNode(' Aktif: '+PROV[k][0])]),el('div',{class:'row'},[key,sh]),el('label',{for:'m_'+k,text:'Model (bisa diubah)'}),mod)}
+ b.append(el('h4',{text:'EmailJS'}));for(const[k,l]of[['service','Service ID'],['template','Template ID'],['public','Public Key']]){const i=el('input',{type:'password',id:'e_'+k,autocomplete:'off'});i.value=LS.get('ejs:'+k);i.oninput=()=>LS.set('ejs:'+k,i.value.trim());b.append(el('label',{for:'e_'+k,text:l}),i)}
+ b.append(el('p',{class:'note',text:'Template EmailJS: pakai {{{html_body}}} (tiga kurung), {{subject}}, {{to_email}}. Lampiran tidak ikut terkirim di paket gratis.'}))}
+async function sendMail(){const sv=LS.get('ejs:service'),tp=LS.get('ejs:template'),pk=LS.get('ejs:public');if(!sv||!tp||!pk||typeof emailjs==='undefined'){alert('Isi Service ID, Template ID, dan Public Key di Pengaturan (dan pastikan SDK EmailJS termuat).');return}
+ const to=prompt('Kirim ke alamat email (uji ke diri sendiri dulu):');if(!to)return;
+ try{emailjs.init({publicKey:pk});await emailjs.send(sv,tp,{to_email:to,subject:S.doc.subject||S.doc.headline||'',html_body:clean()});alert('Terkirim ke '+to)}catch(e){alert('Gagal kirim: '+(e.text||e.message||e))}}
+/* ===== Init ===== */
+function init(){
+ for(const[k,v]of Object.entries(DESIGN.palet))$('palet').append(el('option',{value:k,text:v.nama}));
+ for(const[k,v]of Object.entries(DESIGN.layout))$('layout').append(el('option',{value:k,text:v.nama}));
+ for(const k of Object.keys(NEW))$('addType').append(el('option',{value:k,text:BT[k]}));
+ let d;try{d=JSON.parse(LS.get('doc'))}catch(e){}if(!d||!Array.isArray(d.blocks)||!d.blocks.length)d=SAMPLE;
+ try{S.doc=load(d);html({})}catch(e){S.doc=load(SAMPLE)}
+ snap(true);
+ $('palet').onchange=e=>{S.doc.design.palet=e.target.value;preview();changed(true)};$('layout').onchange=e=>{S.doc.design.layout=e.target.value;preview();changed(true)};
+ $('add').onclick=()=>{const t=$('addType').value,b={id:nid(),type:t,...clone(NEW[t])},bl=S.doc.blocks,i=bl.findIndex(x=>x.type==='signoff');i<0||t==='signoff'?bl.push(b):bl.splice(i,0,b);S.sel=b.id;draw();changed(true)};
+ $('undo').onclick=()=>{snap(true);restore(S.at-1)};$('redo').onclick=()=>restore(S.at+1);
+ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)){e.preventDefault();e.shiftKey?$('redo').click():$('undo').click()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();$('redo').click()}});
+ $('vw').onclick=()=>{S.mobile=!S.mobile;$('pv').classList.toggle('m',S.mobile)};
+ $('copy').onclick=async()=>{if(await copyHtml())alert('HTML disalin. Tempel (Ctrl/Cmd+V) di badan pesan.')};
+ $('gmail').onclick=async()=>{await copyHtml();window.open('https://mail.google.com/mail/?view=cm&fs=1&su='+encodeURIComponent(S.doc.subject||''),'_blank','noopener');alert('Email sudah disalin. Tempel (Ctrl/Cmd+V) di badan pesan Gmail.')};
+ $('dl').onclick=()=>{const a=el('a',{href:URL.createObjectURL(new Blob([clean()],{type:'text/html'})),download:'email.html'});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+ $('send').onclick=sendMail;$('aiBtn').onclick=()=>{$('aiMsg').textContent='Tempel naskah: desain langsung dibuat otomatis.';$('dAi').showModal()};$('aiRun').onclick=()=>runAi('ai');$('aiAuto').onclick=()=>runAi('auto');
+ $('cmdGo').onclick=runCmd;$('qBtn').onclick=()=>showReport();$('qFix').onclick=fixNow;$('qAi').onclick=polishNow;$('cmdIn').onkeydown=e=>{if(e.key==='Enter')runCmd()};
+ $('aiText').addEventListener('paste',()=>setTimeout(()=>{if($('aiText').value.trim().length>=40){$('aiMsg').textContent=hasKey()?'Naskah ditempel: AI mendesain otomatis…':'Naskah ditempel: mendesain otomatis…';runAi(hasKey()?'ai':'auto')}},60));
+ $('setBtn').onclick=()=>{drawSettings();$('dSet').showModal()};
+ $('wipe').onclick=()=>{for(const k of Object.keys(PROV)){LS.del(`ai:${k}:key`)}['service','template','public'].forEach(k=>LS.del('ejs:'+k));drawSettings()};
+ draw()}
+if(typeof module==='undefined')init();
+</script>
+<script>
+/* ===== AI PRO v2: analisis -> tulis ulang -> penjaga fakta -> (auto-ulang bila ada fakta berubah) ===== */
+(()=>{
+const say=t=>{const m=$('aiMsg');if(m)m.textContent=t};
+const J=s=>{s=String(s).replace(/```(?:json)?/g,'');const a=s.indexOf('{'),b=s.lastIndexOf('}');if(a<0||b<a)throw new SyntaxError('no json');return JSON.parse(s.slice(a,b+1))};
+const SKIP=new Set(['type','variant','trend','id','design','palet','layout','alasan','deteksi','perubahan','saran','lang','skor','style','radius']);
+const strs=(x,o=[])=>{if(typeof x==='string')o.push(x);else if(Array.isArray(x))x.forEach(y=>strs(y,o));else if(x&&typeof x==='object')for(const[k,v]of Object.entries(x))if(!SKIP.has(k))strs(v,o);return o};
+const strip=t=>{t=String(t);for(let i=0;i<5;i++)t=t.replace(/\{[csf]:[^|{}]+\|([^{}]+)\}/g,'$1');return t.replace(/==|\*\*|\^\^/g,'')};
+const facts=t=>{t=strip(t);const g=(r,f=x=>x)=>new Set((t.match(r)||[]).map(f));
+ return{nums:g(/\d[\d.,]*\d/g),urls:g(/https?:\/\/[^\s)\]]+/g,u=>u.replace(/[.,;:!?]+$/,'')),mails:g(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g,e=>e.toLowerCase()),vars:g(/\{\{[^}]+\}\}/g)}};
+const diff=(a,b)=>[...a].filter(x=>!b.has(x));
+/* Penjaga fakta: bandingkan angka, link, email, dan placeholder antara naskah asli dan hasil */
+function guard(src,o){const A=facts(typeof src==='string'?src:strs(src).join('\n')),B=facts(strs(o).join('\n')),bad=[],lab={nums:'angka',urls:'link',mails:'email',vars:'placeholder'};
+ for(const k of Object.keys(lab)){const lost=diff(A[k],B[k]),add=diff(B[k],A[k]);
+  if(lost.length)bad.push(`${lab[k]} hilang/berubah: ${lost.slice(0,5).join(', ')}`);
+  if(add.length)bad.push(`${lab[k]} baru yang tidak ada di naskah: ${add.slice(0,5).join(', ')}`)}
+ return{bad}}
+async function gen(prompt,src,sys){let o=J(await callAI(prompt,sys)),g=guard(src,o);
+ if(g.bad.length){say('Ada fakta yang berubah; memperbaiki otomatis…');
+  try{const o2=J(await callAI(prompt+'\n\nHASIL SEBELUMNYA MELANGGAR ATURAN FAKTA. Perbaiki: '+g.bad.join('; ')+'. Kembalikan dokumen JSON lengkap.\nHasil sebelumnya:\n'+JSON.stringify(o),sys)),g2=guard(src,o2);if(g2.bad.length<=g.bad.length){o=o2;g=g2}}catch(e){}}
+ return{o,g}}
+const SYSA=`Kamu editor email senior. Analisis naskah email dan keluarkan HANYA JSON: {"jenis":"","audiens":"","nada":"","register":"formal|semi|santai","tujuan":"satu kalimat apa yang diharapkan dari penerima","masalah":["masalah nyata di naskah: ejaan, tidak baku, kalimat bertele-tele, tujuan tersembunyi, nada tidak konsisten, struktur"],"info_hilang":["info penting yang tidak ada: tenggat, link, kontak, penerima, dsb"],"struktur":"urutan ideal blok untuk email ini"}. Jangan menulis ulang email dan jangan mengarang fakta.`;
+const RULE=`
+ATURAN PROFESIONAL TAMBAHAN: (a) Struktur: salam -> pembuka yang langsung menyebut tujuan dalam 1-2 kalimat -> isi (maks 3 ide, paragraf <=60 kata) -> SATU ajakan tindakan jelas -> penutup sopan + tanda tangan. (b) Samakan register dengan audiens dan naskah; jangan melompat dari santai ke kaku. (c) Ganti kalimat pasif bertele-tele dan frasa klise dengan kalimat aktif ringkas; hapus pengulangan. (d) Kata tidak baku dibakukan hanya bila register formal/semi. (e) Angka, tanggal, nama, jabatan, link, email, harga, janji, dan placeholder {{...}} WAJIB identik dengan naskah (format penulisan boleh dirapikan, nilainya tidak). Jangan menambah angka/link/janji baru. (f) Isi "perubahan" dengan format "sebelum -> sesudah: alasan" untuk perubahan terpenting. (g) Info penting yang hilang masuk "saran", jangan diisi sendiri. (h) SEGMENTASI NASKAH: naskah sering ditempel TANPA baris kosong; anggap tiap baris berakhir tanda baca sebagai paragraf sendiri. Petakan: "Yth./Dear/Halo ..." = greeting (sorot nama orang dengan ==nama==, mendukung beberapa penerima); paragraf awal = pembuka; kalimat pengantar berakhiran ":" lalu daftar bernomor "1. Judul – uraian" = paragraph + steps (judul = teks sebelum tanda – atau :); kalimat yang meminta pertemuan/keputusan ("Apakah ... berkenan ...?") = cta (satu saja, tebalkan **tanggal/durasi**); "Terlampir ..." = attachment (files = nama dokumen, note = sisanya); "Salam hangat/Hormat kami/Terima kasih" + baris sesudahnya = signoff (nama orang = name, jabatan = title, nama perusahaan = org; bila hanya satu baris nama perusahaan, isi org). Subjek bila tak ada: inti tujuan/penawaran, <=60 karakter, tanpa tanda tanya. Angka kunci (persen, Rp, rasio) boleh jadi stats (maks 3) dan tetap muncul di paragraf. Kalimat pemantik pendek seperti "Why wait?" tetap dipertahankan.`;
+const SYSP2=SYSP+RULE;
+const ROLE=bl=>{let op=false;return bl.map(b=>b.type==='greeting'?'Salam':b.type==='cta'?'Ajakan':b.type==='attachment'?'Lampiran':b.type==='signoff'?'Penutup':(b.type==='paragraph'&&!op&&(op=true))?'Pembuka':'Isi')};
+const STR=bl=>{const r=ROLE(bl),o=[];r.forEach(x=>{const l=o[o.length-1];l&&l[0]===x?l[1]++:o.push([x,1])});return o.map(([x,n])=>n>1?`${x} (${n} blok)`:x).join(' → ')};
+const _dl=drawList;drawList=function(){_dl();const R=ROLE(S.doc.blocks);[...$('list').children].forEach((li,i)=>{if(R[i])li.insertBefore(el('em',{text:R[i],title:'Peran bagian ini dalam email',style:'font-size:10px;font-style:normal;background:#eef2f7;border:1px solid var(--bd);border-radius:4px;padding:0 4px;color:var(--mu)'}),li.firstChild)})};
+function finish(o,g,an){an=an||{};
+ const dt=o.deteksi&&Object.values(o.deteksi).some(Boolean)?o.deteksi:{jenis:an.jenis,audiens:an.audiens,nada:an.nada,tujuan:an.tujuan};dt.struktur=STR(o.blocks);o.deteksi=dt;
+ o.perubahan=[...(o.perubahan||[])];o.saran=[...(o.saran||[])];
+ (an.masalah||[]).slice(0,4).forEach(x=>o.saran.push('Terdeteksi di naskah asli: '+x));
+ (an.info_hilang||[]).slice(0,4).forEach(x=>o.saran.push('Belum ada: '+x));
+ g.bad.length?o.saran.unshift('⚠️ PERIKSA FAKTA: '+g.bad.join('; ')+'. Cocokkan dengan naskah asli sebelum mengirim.'):o.perubahan.push('✅ Pemeriksaan fakta: semua angka, link, email, dan placeholder dari naskah asli utuh, tidak ada yang ditambahkan.');
+ return o}
+/* Pengurai lokal: pembakuan kata santai + preheader otomatis (dipakai mode tanpa kunci & tombol Perbaiki otomatis) */
+const BAKU=[[/\b(gak|nggak|ngga|enggak)\b/gi,'tidak'],[/\bga\b/gi,'tidak'],[/\budah\b/gi,'sudah'],[/\b(makasih|thx|tks)\b/gi,'terima kasih'],[/\baja\b/gi,'saja'],[/\bbanget\b/gi,'sekali'],[/\bplis\b/gi,'mohon'],[/\bbisa2\b/gi,'bisa'],[/\bgimana\b/gi,'bagaimana'],[/\bkalo\b/gi,'jika'],[/\bsama2\b/gi,'sama-sama']];
+const _af=autoFix;
+autoFix=function(doc){const notes=_af(doc);const all=strs(doc.blocks).join(' ');
+ if(/\b(yth|hormat kami|bapak|ibu|dear sir)\b/i.test(all)){let n=0;textRefs(doc).forEach(({o,k})=>{let v=o[k];for(const[r,s]of BAKU)v=v.replace(r,m=>{n++;return m[0]===m[0].toUpperCase()?s[0].toUpperCase()+s.slice(1):s});if(v!==o[k])o[k]=v});
+  if(n)notes.push(`Membakukan ${n} kata santai menjadi baku karena nada email formal.`)}
+ if(!(doc.preheader||'').trim()){const p=doc.blocks.filter(b=>b.type==='paragraph')[0];if(p){const s=stripMarkup(p.text).split(/(?<=[.!?])\s/)[0]||'';if(s.length>=20){doc.preheader=s.length>110?s.slice(0,107).replace(/\s+\S*$/,'')+'…':s;notes.push('Mengisi preheader otomatis dari kalimat pertama isi email.')}}}
+ return notes};
+/* Alur utama: tempel naskah -> analisis -> tulis ulang & desain -> penjaga fakta */
+runAi=async function(mode){const t=$('aiText').value.trim(),poles=$('aiMode').value==='poles';if(!t){say('Tempel naskah dulu.');return}
+ try{let o,how;
+  if(mode==='ai'){let an={};say('1/3 Menganalisis jenis email, audiens, nada, dan masalah…');
+   try{an=J(await callAI('Naskah:\n\n'+t,SYSA))}catch(e){if(!(e instanceof SyntaxError))throw e}
+   say(poles?'2/3 Menulis ulang secara profesional & mendesain…':'2/3 Mendesain…');
+   const ctx=Object.keys(an).length?'Hasil analisis (acuan gaya, BUKAN sumber fakta):\n'+JSON.stringify(an)+'\n\n':'';
+   const r=await gen(ctx+'Naskah asli:\n\n'+t,t,poles?SYSP2:SYS);say('3/3 Memeriksa fakta…');
+   o=finish(r.o,r.g,an);how='AI 3 tahap (analisis → '+(poles?'poles profesional':'desain')+' → pemeriksaan fakta)'}
+  else{o=autoParse(t);o.deteksi.struktur=STR(o.blocks);how='Otomatis tanpa AI'+(poles?' (rapikan teks + desain)':' (desain saja)');
+   if(poles){const n=autoFix(o);o.perubahan=n.length?n:['Teks sudah rapi; tidak ada yang diubah.'];o.saran=['Untuk memoles kalimat/bahasa secara mendalam, isi kunci API lalu pakai ✨ Desain dengan AI.']}}
+  const ex=applyDoc(o);ex.how=how;$('dAi').close();showReport(ex)}
+ catch(e){say('Gagal: '+(e instanceof SyntaxError?'jawaban AI bukan JSON valid (naskah terlalu panjang?), coba lagi.':e.message))}};
+/* Poles dokumen yang sedang dibuka, dengan penjaga fakta terhadap isi sebelum dipoles */
+polishNow=async function(){const b=$('qAi');if(!hasKey()){alert('Poles dengan AI butuh kunci API (⚙ Pengaturan). Tanpa kunci, pakai Perbaiki otomatis.');return}
+ b.disabled=true;b.textContent='AI memoles…';
+ try{const src=strs(S.doc).join('\n'),cur=JSON.stringify(S.doc,(k,v)=>k==='id'?undefined:v),r=await gen('Dokumen saat ini:\n'+cur+'\n\nPoles agar profesional sesuai aturan.',src,SYSP2),ex=applyDoc(finish(r.o,r.g,{}));ex.how='AI (poles profesional + pemeriksaan fakta)';showReport(ex)}
+ catch(e){alert('Gagal: '+(e instanceof SyntaxError?'jawaban AI bukan JSON valid, coba lagi.':e.message))}
+ b.disabled=false;b.textContent='✨ Poles dengan AI'};
+})();
+</script>
+</body>
+</html>
