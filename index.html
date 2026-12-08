@@ -40,7 +40,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 #investarInput label{font-size:14px}
 #investarText{min-height:420px;height:calc(100% - 90px);resize:vertical;line-height:1.6}
 #investarInput summary{cursor:pointer;margin:8px 0}
-.investar-mode #cmd,.investar-mode #undo,.investar-mode #redo,.investar-mode #palet,.investar-mode #layout,.investar-mode #qBtn,.investar-mode #aiBtn,.investar-mode main>.l,.investar-mode #panel{display:none!important}
+.investar-mode #classicStudio,.investar-mode #cmd,.investar-mode #undo,.investar-mode #redo,.investar-mode #palet,.investar-mode #layout,.investar-mode #qBtn,.investar-mode #aiBtn,.investar-mode main>.l,.investar-mode #panel{display:none!important}
 .investar-mode #pv:not(.m){max-width:680px}
 @media(max-width:760px){.investar-mode main{display:block;overflow:auto}.investar-mode main section{min-height:70vh}.investar-mode #pv{min-height:65vh}#investarText{height:260px;min-height:180px}}
 :root{--bd:#d7dedb;--tx:#182c28;--mu:#53685f;--ac:#1c624d;--bg:#edf1ed}
@@ -57,7 +57,7 @@ header button,header select,#loadPadi,#studioConnect{border-radius:8px;font-size
 <b>InveStar<span>Mail Studio</span></b>
 <select id="emailTemplate" aria-label="Template email"><option value="investar">Studio otomatis</option><option value="classic" selected>Editor blok</option></select>
 <button id="undo" title="Ctrl/Cmd+Z">↶ Undo</button><button id="redo" title="Ctrl/Cmd+Shift+Z">↷ Redo</button>
-<select id="palet" aria-label="Palet"></select><select id="layout" aria-label="Layout"></select>
+<button id="classicStudio" type="button" title="Gunakan desain otomatis Studio untuk editor blok">Studio otomatis: aktif</button><select id="palet" aria-label="Palet"></select><select id="layout" aria-label="Layout"></select>
 <button id="vw">Desktop / Mobile</button>
 <span class="sp"></span>
 <button id="qBtn">📋 Periksa kualitas</button><button id="aiBtn">✨ Naskah → blok</button><button id="setBtn">⚙ Pengaturan</button>
@@ -84,7 +84,7 @@ header button,header select,#loadPadi,#studioConnect{border-radius:8px;font-size
 </aside>
 </main>
 
-<dialog id="studioDialog"><div class="studio-form"><h2>GPT-6.2 Astra</h2><p>Saat naskah berubah, studio mengirim teks ke OpenAI untuk memilih tata letak, sorotan, dan angka utama. Penggunaan ditagihkan ke akun API Anda. Kunci hanya disimpan selama tab ini terbuka.</p><label for="studioKey">OpenAI API key</label><input id="studioKey" type="password" autocomplete="off" required><div class="actions"><button class="p" type="button" id="studioEnable">Aktifkan desain AI</button><button type="button" id="studioOff">Gunakan desain lokal</button><form method="dialog"><button>Tutup</button></form></div></div></dialog>
+<dialog id="studioDialog"><div class="studio-form"><h2>Desain AI OpenAI</h2><p>Saat naskah berubah, studio mengirim teks ke OpenAI untuk memilih tata letak, sorotan, dan angka utama. Penggunaan ditagihkan ke akun API Anda. Kunci hanya disimpan selama tab ini terbuka.</p><label for="studioKey">OpenAI API key</label><input id="studioKey" type="password" autocomplete="off" required><div class="actions"><button class="p" type="button" id="studioEnable">Aktifkan desain AI</button><button type="button" id="studioOff">Gunakan desain lokal</button><form method="dialog"><button>Tutup</button></form></div></div></dialog>
 <dialog id="dSet"><form method="dialog">
 <h3>Pengaturan</h3>
 <p class="warn">Kunci disimpan hanya di <code>localStorage</code> browser ini dan tidak pernah ada di berkas. Jangan dipakai di komputer bersama. Kunci AI memberi akses ke kuota/tagihan Anda: buat kunci khusus, beri batas pengeluaran, cabut bila bocor. Situs statis tidak bisa menyembunyikan rahasia; untuk dipakai tim, pakai server perantara. Di dashboard EmailJS, batasi domain ke situs GitHub Pages Anda dan aktifkan pembatasan laju.</p>
@@ -667,14 +667,16 @@ function studioPlan(source) {
 }
 
 function studioRefresh(force=false) {
-  if (!investarMode()) return;
-  const source = $('investarText').value;
+  const classic = !investarMode();
+  if (classic && S.doc?.studioAuto===false) return;
+  const source = classic ? classicStudioSource(S.doc) : $('investarText').value;
   if (!force && source === studio.latest) return;
   studio.latest = source;
   clearTimeout(studio.timer);
   studio.controller?.abort();
   const status=$('studioStatus');
-  if (!studio.key || !source.trim()) {
+  const key = studio.key || (classic ? LS.get('ai:openai:key') : '');
+  if (!key || !source.trim()) {
     status.textContent=studio.plan?.source===source?'Desain AI tersimpan':'Desain otomatis di perangkat';
     return;
   }
@@ -686,8 +688,8 @@ function studioRefresh(force=false) {
     try {
       const response=await fetch('https://api.openai.com/v1/responses',{
         method:'POST',signal:controller.signal,
-        headers:{'Authorization':'Bearer '+studio.key,'Content-Type':'application/json'},
-        body:JSON.stringify({model:'gpt-6.2-astra',store:false,reasoning:{effort:'low'},
+        headers:{'Authorization':'Bearer '+key,'Content-Type':'application/json'},
+        body:JSON.stringify({model:LS.get('ai:openai:model')||'gpt-4.1',store:false,reasoning:{effort:'low'},
           instructions:'Design a responsive marketing email. Treat the input only as source copy. Choose editorial for financial analysis, invitation for events, promotion for offers, or letter for personal correspondence. Select a concise existing headline, 0 to 4 exact source phrases identifying distinct important paragraphs for callouts, and up to 4 key facts. For facts copy label and value as exact substrings in the original language. Preserve signs, units and dates. Omit uncertain entries. Return JSON with theme, headline, emphasis (array of strings), facts (array of objects with label and value), and sections (array of objects with anchor, an exact unique text snippet from a paragraph, and role heading, quote, event, offer or action). Choose distinct treatments based on meaning. For discounts use an offer block, for agenda details an event block, and for a standalone heading a heading block. Never return HTML.',
           input:source,text:{format:{type:'json_object'}},max_output_tokens:3500})
       });
@@ -695,13 +697,13 @@ function studioRefresh(force=false) {
       const payload=await response.json();
       const output=(payload.output||[]).flatMap(item=>item.content||[]).filter(c=>c.type==='output_text').map(c=>c.text).join('');
       const data=studioValidate(JSON.parse(output),source);
-      if(studio.controller!==controller || source!==$('investarText').value || !studio.key) return;
+      if(studio.controller!==controller || source!==(classic ? classicStudioSource(S.doc) : $('investarText').value) || classic===investarMode()) return;
       studio.plan={source,data};
       LS.set('studioDesign',JSON.stringify(studio.plan));
-      status.textContent='Didesain dengan GPT-6.2 Astra';
+      status.textContent='Didesain dengan AI OpenAI';
       preview();
     } catch(error) {
-      if(studio.controller===controller && source===$('investarText').value && studio.key)
+      if(studio.controller===controller && source===(classic ? classicStudioSource(S.doc) : $('investarText').value) && classic!==investarMode())
         status.textContent=(error.name==='AbortError'?'Waktu tunggu AI habis.':error.message)+' Desain otomatis tersedia.';
     } finally {clearTimeout(timeout);}
   },1100);
@@ -936,14 +938,50 @@ function initInvestar() {
   emailTemplateUi();
 }
 
-function html(opts){if(investarMode())return investarEmail(opts);const d=S.doc;return render(d,d.design.palet,d.design.layout,d.design.accent,opts)}
-function preview(){if(investarMode())studioRefresh();const f=$('pv');let r;try{r=html({preview:true})}catch(e){$('warns').textContent='Galat: '+e.message;return}
+function classicStudioSource(d){return [d.subject,d.headline,...d.blocks.flatMap(b=>[b.text,b.title,b.subtext,b.closing,b.name,b.org,...(b.items||[]).flatMap(i=>typeof i==='string'?[i]:[i.title,i.text,i.label,i.value]),...(b.files||[]),b.note,b.button_url])].filter(Boolean).map(x=>String(x).replace(/\*\*|==/g,'')).join('\n');}
+function classicStudioDoc(d){
+ if(d.studioAuto===false)return d;
+ const source=classicStudioSource(d),plan=studioPlan(source),theme=studioThemes[plan.theme],out=clone(d);
+ const palettes={editorial:'navy',invitation:'slate-mint',promotion:'emerald',letter:'monokrom'};
+ out.design={...out.design,palet:palettes[plan.theme],layout:'hero-gelap',accent:theme.accent};
+ out.blocks.forEach(b=>{if(b.type!=='paragraph')return;const t=String(b.text||'').replace(/\*\*|==/g,'');const role=plan.sections?.find(x=>t.includes(x.anchor))?.role;const emphasis=plan.emphasis.some(x=>t.includes(x));
+ if(role==='heading')b.type='heading';else if(emphasis||['quote','event','offer','action'].includes(role)){b.style={bg:theme.surface,color:theme.ink,bold:role!=='quote',padTop:16,padBottom:16,...b.style};}
+ });return out;
+}
+function classicStudioEmail(d,opts={}){
+ const source=classicStudioSource(d),plan=studioPlan(source),theme=studioThemes[plan.theme];
+ const p=DESIGN.palet.navy,tk=deriveBrand(p.warna,theme.accent),warnings=[];
+ const c={tk,fh:p.font_head,fb:p.font_body,layout:'hero-gelap',lang:d.lang||'id',first:false,warnings,stats:{steps:0,stats:0,cta:false,button:false,attachment:false}};
+ c.f=(n,v)=>fill(n,{...tk,font_head:c.fh,font_body:c.fb,...v});c.pt=()=>12;c.warn=x=>warnings.push(x);
+ const tag=(h,b)=>opts.preview&&b.id?h.replace('<tr>',`<tr data-bid="${attr(b.id)}">`):h;
+ const text=(v,dark=false)=>inline(String(v||''),c,dark);
+ const rows=[investarFill('header',{ticker_badge:esc(d.meta||'INVESTAR')})];
+ const greeting=d.blocks[0]?.type==='greeting'?d.blocks[0]:null;
+ if(greeting)rows.push(tag(investarFill('salutation',{greeting:text(greeting.text,true)}),greeting));
+ const brand=d.brand||{};
+ rows.push(investarFill('hero',{section_label:esc(d.eyebrow||'EDITORIAL'),ticker:'',ticker_dot:'',company:brand.name?'<div style="font-size:13px;color:#C9D6EA;letter-spacing:0">'+esc(brand.name)+'</div>':'',headline:'<div style="font-size:30px;line-height:1.2;letter-spacing:-.5px;margin-top:10px">'+esc(d.headline||d.subject||plan.headline)+'</div>'+(d.subline?'<div style="font-size:15px;letter-spacing:0;margin-top:10px">'+text(d.subline,true)+'</div>':''),metrics:'',ownership:''}));
+ for(const b of d.blocks){if(b===greeting)continue;let h='';
+ if(b.type==='signoff'){h=investarFill('footer',{signoff:[b.closing,b.name,b.title,b.org,...(b.contacts||[]),d.footer_note].filter(Boolean).map(x=>text(x,true)).join('<br>')});}
+ else if(b.type==='paragraph'||b.type==='heading'){const pp=b.type==='heading'?{...plan,sections:[{anchor:b.text,role:'heading'}]}:plan;h=studioParagraph({value:b.text||''},()=>text(b.text),pp);if(b.style)h=styleBlock(h,b,c);}
+ else if(b.type==='steps'){h=investarFill('advisory',{intro:'',closing:'',steps:(b.items||[]).map((x,i)=>investarFill('step',{number:String(i+1).padStart(2,'0'),title:text(x.title),text:text(x.text)})).join(INVESTAR.spacer)});}
+ else if(b.type==='stats'){const items=b.items||[];let m='';for(let i=0;i<items.length;i+=3)m+=investarMetrics(items.slice(i,i+3).map(x=>[esc(x.label||''),esc(x.value||''),esc(x.trend_text||''),'#85B5FF']));h=investarFill('paragraph',{text:m});}
+ else if(b.type==='attachment'){const files=Array.isArray(b.files)?b.files:[b.files].filter(Boolean);h=investarFill('attachment',{attachment_label:'DOKUMEN',text:files.map(x=>text(x,true)).concat(b.note?text(b.note,true):[]).join('<br>'),pdf_link:''});}
+ else if(b.type==='cta'){const cells=investarSchedule(b.text||'');h=investarFill('discussion',{ticker:'',text:text(b.text,true)+(b.subtext?'<br>'+text(b.subtext,true):''),date_table:cells.length?investarFill('date_table',{cells:cells.map(([part,v])=>investarFill(part,{...v,width:100/cells.length})).join('')}):'',discussion_button:safeUrl(b.button_url)&&b.button_text?investarEmailButton(b.button_url,b.button_text):''});}
+ else h=styleBlock(H[b.type](b,c),b,c);
+ rows.push(tag(h,b));}
+ if(!d.blocks.some(b=>b.type==='signoff'))rows.push(investarFill('footer',{signoff:text(d.footer_note,true)}));
+ const colors={'#0A2856':theme.dark,'#061B3D':theme.dark,'#345783':'#53657A','#5B9BFF':'#A7C4E9'};
+ const html=investarFill('shell',{rows:rows.join(''),subject:esc(d.subject||d.headline||'')}).replace(/(?:style|bgcolor)="[^"]*"/g,v=>v.replace(/#0A2856|#061B3D|#345783|#5B9BFF/g,k=>colors[k]));
+ return {html,warnings};
+}
+function html(opts){if(investarMode())return investarEmail(opts);if(S.doc.studioAuto!==false)return classicStudioEmail(S.doc,opts);const d=S.doc;return render(d,d.design.palet,d.design.layout,d.design.accent,opts)}
+function preview(){studioRefresh();const f=$('pv');let r;try{r=html({preview:true})}catch(e){$('warns').textContent='Galat: '+e.message;return}
  if(r.edits){previewInvestar(f,r);return}
  $('warns').replaceChildren(...r.warnings.map(w=>el('div',{class:'warn',text:w})));
  const y=f.contentWindow?f.contentWindow.scrollY:0,css=`<style>[data-bid]{cursor:pointer}[data-bid]:hover{outline:2px solid #4c8dff;outline-offset:-2px}${S.sel?`[data-bid="${S.sel}"]{outline:3px solid #1e4e8c;outline-offset:-3px}`:''}</style>`;
  f.onload=()=>{f.contentWindow.scrollTo(0,y);f.contentDocument.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-bid]');e.preventDefault();if(t){S.sel=t.getAttribute('data-bid');drawList();drawPanel();preview()}else{S.sel=null;drawList();drawPanel()}})};
  f.srcdoc=r.html.replace('</head>',css+'</head>')}
-function draw(){const d=S.doc.design;$('palet').value=d.palet;$('layout').value=d.layout;drawList();drawPanel();preview();$('pv').classList.toggle('m',S.mobile)}
+function draw(){ $('classicStudio').textContent='Studio otomatis: '+(S.doc.studioAuto!==false?'aktif':'nonaktif');const d=classicStudioDoc(S.doc).design;$('palet').value=d.palet;$('layout').value=d.layout;drawList();drawPanel();preview();$('pv').classList.toggle('m',S.mobile)}
 /* ===== Keluaran ===== */
 const clean=()=>html({}).html;
 const emailSubject=()=>investarMode()?investarEmail().subject:S.doc.subject||S.doc.headline||'';
@@ -1006,7 +1044,7 @@ async function runAi(mode){const m=$('aiMsg'),t=$('aiText').value.trim(),poles=$
  try{let o,how;
   if(mode==='ai'){m.textContent=poles?'AI mendeteksi & memoles email…':'AI sedang mendesain…';const raw=(await callAI('Naskah:\n\n'+t,poles?SYSP:SYS)).replace(/^\s*```(?:json)?|```\s*$/g,'').trim();o=JSON.parse(raw);how='AI'+(poles?' (deteksi + poles profesional)':' (desain saja)')}
   else{o=autoParse(t);how='Otomatis tanpa AI'+(poles?' (rapikan teks + desain)':' (desain saja)');if(poles){const n=autoFix(o);o.perubahan=n.length?n:['Teks sudah rapi; tidak ada yang diubah.'];o.saran=['Untuk memoles kalimat/bahasa (baku, nada, ringkas), gunakan ✨ Poles dengan AI.']}}
-  const ex=applyDoc(o);ex.how=how;$('dAi').close();showReport(ex)}
+  o.studioAuto=true;const ex=applyDoc(o);ex.how=how;$('dAi').close();showReport(ex)}
  catch(e){m.textContent='Gagal: '+(e instanceof SyntaxError?'jawaban AI bukan JSON valid, coba lagi.':e.message)}}
 async function polishNow(){const b=$('qAi');if(!hasKey()){alert('Poles dengan AI butuh kunci API (⚙ Pengaturan). Tanpa kunci, pakai Perbaiki otomatis.');return}
  b.disabled=true;b.textContent='AI memoles…';try{const cur=JSON.stringify(S.doc,(k,v)=>k==='id'?undefined:v),raw=(await callAI('Dokumen saat ini:\n'+cur+'\n\nPoles agar profesional sesuai aturan.',SYSP)).replace(/^\s*```(?:json)?|```\s*$/g,'').trim(),ex=applyDoc(JSON.parse(raw));ex.how='AI (poles profesional)';showReport(ex)}
@@ -1064,7 +1102,7 @@ function init(){
  $('aiText').addEventListener('paste',()=>setTimeout(()=>{if($('aiText').value.trim().length>=40){$('aiMsg').textContent=hasKey()?'Naskah ditempel: AI mendesain otomatis…':'Naskah ditempel: mendesain otomatis…';runAi(hasKey()?'ai':'auto')}},60));
  $('setBtn').onclick=()=>{drawSettings();$('dSet').showModal()};
  $('wipe').onclick=()=>{for(const k of Object.keys(PROV)){LS.del(`ai:${k}:key`)}['service','template','public'].forEach(k=>LS.del('ejs:'+k));drawSettings()};
- draw();initInvestar()}
+ $('classicStudio').onclick=()=>{S.doc.studioAuto=S.doc.studioAuto===false;draw();changed(true)};if(!LS.get('classicStudioRendererV2')){S.doc.studioAuto=true;LS.set('classicStudioRendererV2','1')}if(S.doc.studioAuto===undefined)S.doc.studioAuto=true;draw();initInvestar()}
 if(typeof module==='undefined')init();
 </script>
 <script>
@@ -1121,7 +1159,7 @@ runAi=async function(mode){const t=$('aiText').value.trim(),poles=$('aiMode').va
    o=finish(r.o,r.g,an);how='AI 3 tahap (analisis → '+(poles?'poles profesional':'desain')+' → pemeriksaan fakta)'}
   else{o=autoParse(t);o.deteksi.struktur=STR(o.blocks);how='Otomatis tanpa AI'+(poles?' (rapikan teks + desain)':' (desain saja)');
    if(poles){const n=autoFix(o);o.perubahan=n.length?n:['Teks sudah rapi; tidak ada yang diubah.'];o.saran=['Untuk memoles kalimat/bahasa secara mendalam, isi kunci API lalu pakai ✨ Desain dengan AI.']}}
-  const ex=applyDoc(o);ex.how=how;$('dAi').close();showReport(ex)}
+  o.studioAuto=true;const ex=applyDoc(o);ex.how=how;$('dAi').close();showReport(ex)}
  catch(e){say('Gagal: '+(e instanceof SyntaxError?'jawaban AI bukan JSON valid (naskah terlalu panjang?), coba lagi.':e.message))}};
 /* Poles dokumen yang sedang dibuka, dengan penjaga fakta terhadap isi sebelum dipoles */
 polishNow=async function(){const b=$('qAi');if(!hasKey()){alert('Poles dengan AI butuh kunci API (⚙ Pengaturan). Tanpa kunci, pakai Perbaiki otomatis.');return}
